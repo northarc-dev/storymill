@@ -51,3 +51,4 @@ Design: `docs/design.md` (read it first). Each step ends green (`uv run pytest`)
 
 ## Progress
 Check off steps here as they land, so the next session knows where to resume.
+- [x] Steps 1-3 (layout, deps, CI)
