@@ -57,4 +57,6 @@ jobs:
           ACTION: ${{ github.event.action }}
           PR: ${{ github.event.pull_request.number }}
           SENDER: ${{ github.event.sender.login }}
-        run: echo "storymill saw '$ACTION' on PR #$PR by $SENDER"
+        # Block scalar: in a plain YAML scalar " #" would start a comment.
+        run: |
+          echo "storymill saw '$ACTION' on PR #$PR by $SENDER"
