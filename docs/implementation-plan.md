@@ -51,4 +51,4 @@ Design: `docs/design.md` (read it first). Each step ends green (`uv run pytest`)
 
 ## Progress
 Check off steps here as they land, so the next session knows where to resume.
-- [x] Steps 1-3 (layout, deps, CI)
+- [x] Phase 0 (steps 1-4): layout, deps, CI, org `northarc-dev` with private `storymill` and `storymill-sandbox`
