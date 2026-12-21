@@ -9,7 +9,7 @@ Design: `docs/design.md` (read it first). Each step ends green (`uv run pytest`)
 4. [YOU] Switch `gh` to your personal account; push storymill to org `northarc-dev` and create a `storymill-sandbox` toy repo (both private, MIT).
 
 ## Phase 1: spike (prove the chain)
-5. [YOU] Create the GitHub App from a manifest/checklist I write in `docs/setup.md`; add `STORYMILL_APP_ID` and `STORYMILL_APP_KEY` secrets.
+5. [YOU] Create the GitHub App from a manifest/checklist I write in `docs/setup.md`; add `STORYMILL_APP_CLIENT_ID` and `STORYMILL_APP_KEY` secrets (`create-github-app-token` v3 deprecated `app-id`).
 6. Fake adapter: deterministic edit + `result.json`, driven by env (e.g. always approve / always block).
 7. `storymill implement`: branch, run adapter, commit as bot, push, open PR.
 8. One reusable workflow `loop.yml` (App token via `actions/create-github-app-token`, `uvx` pinned to ref) + one caller file in the sandbox.
