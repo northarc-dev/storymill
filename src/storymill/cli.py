@@ -2,35 +2,20 @@ import argparse
 import os
 from pathlib import Path
 
-from storymill.forge.github import gh_api
+from storymill.forge.github import GitHubForge
 from storymill.implement import implement
 
 
 def cmd_implement(args: argparse.Namespace) -> None:
-    repo = args.repo
-    issue = gh_api(f"repos/{repo}/issues/{args.issue}")
-    push_url = f"https://x-access-token:{os.environ['GH_TOKEN']}@github.com/{repo}.git"
+    forge = GitHubForge(args.repo, bot="")
+    title, body = forge.read_issue(args.issue)
+    push_url = (
+        f"https://x-access-token:{os.environ['GH_TOKEN']}@github.com/{args.repo}.git"
+    )
     branch, summary = implement(
-        Path.cwd(),
-        args.issue,
-        issue["title"],
-        issue["body"] or "",
-        args.harness,
-        push_url,
+        Path.cwd(), args.issue, title, body, args.harness, push_url
     )
-    base = gh_api(f"repos/{repo}")["default_branch"]
-    pr = gh_api(
-        f"repos/{repo}/pulls",
-        "-f",
-        f"title={issue['title']}",
-        "-f",
-        f"head={branch}",
-        "-f",
-        f"base={base}",
-        "-f",
-        f"body={summary}\n\nCloses #{args.issue}",
-    )
-    print(pr["html_url"])
+    print(forge.open_pr(branch, title, f"{summary}\n\nCloses #{args.issue}"))
 
 
 def main(argv: list[str] | None = None) -> int:

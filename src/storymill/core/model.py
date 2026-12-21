@@ -12,10 +12,25 @@ class Labels:
     needs_human: str = "agent:needs-human"
 
 
+ROLES = ("implement", "review", "fix")
+
+
+@dataclass(frozen=True)
+class Role:
+    # shortcut: fake until real adapters land in Phase 3; then the reviewer
+    # defaults to a different model family than the implementer.
+    harness: str = "fake"
+    model: str = ""
+    timeout_minutes: int = 30
+
+
 @dataclass(frozen=True)
 class Config:
     round_cap: int = 3
     labels: Labels = field(default_factory=Labels)
+    ci_workflows: tuple[str, ...] = ()  # empty: the repo has no CI
+    roles: dict[str, Role] = field(default_factory=lambda: {r: Role() for r in ROLES})
+    project: str = ""  # Project board to mirror status to; empty: none
 
 
 @dataclass(frozen=True)
@@ -45,7 +60,7 @@ class PrState:
     sender_can_write: bool
     ci: Literal["pending", "success", "failure", "none"]  # none: repo has no CI
     bot_review: Literal["approved", "changes_requested"] | None  # on the head
-    human_changes_requested: bool  # by a trusted human, after the head was pushed
+    human_changes_requested: bool  # by a trusted human, on the head
     fix_rounds: int  # bot commits after the implementer's first
 
 

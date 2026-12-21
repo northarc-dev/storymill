@@ -1,10 +1,245 @@
 import json
+import os
 import subprocess
+from urllib.parse import quote
+
+from storymill.core.model import Event, IssueState, PrState
+
+WRITE_PERMISSIONS = {"admin", "write"}  # the API reports maintain as write
+CI_OK = {"success", "skipped", "neutral"}
+# cancelled is left out: concurrency cancels superseded runs, so it is not red.
+CI_RED = {"failure", "timed_out", "startup_failure", "action_required"}
 
 
-def gh_api(*args: str) -> dict:
+def gh_api(*args: str):
     """Call `gh api`; auth comes from GH_TOKEN in the environment."""
     result = subprocess.run(
         ["gh", "api", *args], check=True, capture_output=True, text=True
     )
     return json.loads(result.stdout) if result.stdout else {}
+
+
+def gh_list(path: str) -> list:
+    pages = gh_api("--paginate", "--slurp", path)
+    return [item for page in pages for item in page]
+
+
+def parse_event(name: str, payload: dict) -> Event:
+    sender = payload.get("sender", {}).get("login", "")
+    if name == "issues" and payload.get("action") == "labeled":
+        number = payload["issue"]["number"]
+        return Event("issue_labeled", sender, number, label=payload["label"]["name"])
+    if name == "pull_request":
+        return Event("pr_updated", sender, payload["pull_request"]["number"])
+    if name == "pull_request_review":
+        return Event("review", sender, payload["pull_request"]["number"])
+    if name == "issue_comment" and "pull_request" in payload["issue"]:
+        number = payload["issue"]["number"]
+        return Event("comment", sender, number, body=payload["comment"]["body"])
+    if name == "workflow_run":
+        prs = payload["workflow_run"].get("pull_requests") or []
+        return Event("ci", sender, prs[0]["number"] if prs else None)
+    return Event("other", sender)
+
+
+def ci_status(runs: list[dict], workflows: tuple[str, ...]) -> str:
+    """Runs come newest first, as the API returns them."""
+    if not workflows:
+        return "none"
+    latest = {}
+    for run in runs:
+        latest.setdefault(run["name"], run)
+    status = "success"
+    for name in workflows:
+        run = latest.get(name)
+        if run is None or run["status"] != "completed":
+            status = "pending"
+        elif run["conclusion"] in CI_RED:
+            return "failure"
+        elif run["conclusion"] not in CI_OK:
+            status = "pending"
+    return status
+
+
+def latest_reviews_on(reviews: list[dict], head: str) -> dict[str, str]:
+    """Each reviewer's last approve/request-changes on the head commit."""
+    latest = {}
+    for review in reviews:
+        if review["commit_id"] == head and review["state"] in (
+            "APPROVED",
+            "CHANGES_REQUESTED",
+        ):
+            latest[review["user"]["login"]] = review["state"]
+    return latest
+
+
+def commentable_lines(files: list[dict]) -> dict[str, set[int]]:
+    """Lines on the new side of each file's diff hunks: the only lines an
+    inline review comment may point at."""
+    lines: dict[str, set[int]] = {}
+    for file in files:
+        seen = lines.setdefault(file["filename"], set())
+        line = 0
+        for row in (file.get("patch") or "").splitlines():
+            if row.startswith("@@"):
+                # @@ -a,b +c,d @@: the new side starts at line c
+                line = int(row.split("+")[1].split(",")[0].split(" ")[0])
+            elif row.startswith(("+", " ")):
+                seen.add(line)
+                line += 1
+    return lines
+
+
+def own_open_threads(threads: list[dict], login: str) -> list[str]:
+    """IDs of unresolved threads that `login` started."""
+    me = login.removesuffix("[bot]")  # GraphQL drops the [bot] suffix
+    ids = []
+    for thread in threads:
+        first = thread["comments"]["nodes"][:1]
+        author = (first[0].get("author") or {}).get("login") if first else None
+        if not thread["isResolved"] and author == me:
+            ids.append(thread["id"])
+    return ids
+
+
+def is_agent_pr(pr: dict, repo: str) -> bool:
+    head = pr["head"]
+    # A fork could name its branch agent/*, so the repo must match too.
+    same_repo = (head.get("repo") or {}).get("full_name") == repo
+    return same_repo and head["ref"].startswith("agent/")
+
+
+def fix_rounds(commits: list[dict], bot: str) -> int:
+    by_bot = sum(1 for c in commits if (c.get("author") or {}).get("login") == bot)
+    return max(by_bot - 1, 0)
+
+
+class GitHubForge:
+    def __init__(
+        self,
+        repo: str,
+        bot: str,
+        reviewer: str = "",
+        ci_workflows: tuple[str, ...] = (),
+    ):
+        self.repo = repo
+        self.bot = bot  # the writer App's user, e.g. northarc-storymill[bot]
+        self.reviewer = reviewer  # the reviewer App's user
+        self.ci_workflows = ci_workflows
+
+    def _api(self, path: str, *args: str):
+        return gh_api(f"repos/{self.repo}/{path}", *args)
+
+    def can_write(self, user: str) -> bool:
+        if user in (self.bot, self.reviewer):
+            return False
+        try:
+            perm = self._api(f"collaborators/{quote(user)}/permission")
+        except subprocess.CalledProcessError:
+            return False  # fail closed: unknown users are untrusted
+        return perm.get("permission") in WRITE_PERMISSIONS
+
+    def read_event(self) -> Event:
+        with open(os.environ["GITHUB_EVENT_PATH"]) as f:
+            return parse_event(os.environ["GITHUB_EVENT_NAME"], json.load(f))
+
+    def issue_state(self, number: int, sender: str) -> IssueState:
+        prs = gh_list(f"repos/{self.repo}/pulls?state=open&per_page=100")
+        agent_prs = tuple(pr["number"] for pr in prs if is_agent_pr(pr, self.repo))
+        return IssueState(number, self.can_write(sender), agent_prs)
+
+    def pr_state(self, number: int, sender: str) -> PrState:
+        pr = self._api(f"pulls/{number}")
+        head = pr["head"]["sha"]
+        reviews = latest_reviews_on(
+            gh_list(f"repos/{self.repo}/pulls/{number}/reviews?per_page=100"), head
+        )
+        commits = gh_list(f"repos/{self.repo}/pulls/{number}/commits?per_page=100")
+        runs = self._api(f"actions/runs?head_sha={head}&per_page=100")
+        return PrState(
+            number=number,
+            is_agent=is_agent_pr(pr, self.repo),
+            labels=frozenset(label["name"] for label in pr["labels"]),
+            sender_can_write=self.can_write(sender),
+            ci=ci_status(runs["workflow_runs"], self.ci_workflows),
+            bot_review={
+                "APPROVED": "approved",
+                "CHANGES_REQUESTED": "changes_requested",
+            }.get(reviews.get(self.reviewer, "")),
+            human_changes_requested=any(
+                state == "CHANGES_REQUESTED" and self.can_write(user)
+                for user, state in reviews.items()
+                if user != self.reviewer
+            ),
+            fix_rounds=fix_rounds(commits, self.bot),
+        )
+
+    def read_issue(self, number: int) -> tuple[str, str]:
+        issue = self._api(f"issues/{number}")
+        return issue["title"], issue["body"] or ""
+
+    def open_pr(self, branch: str, title: str, body: str) -> str:
+        base = gh_api(f"repos/{self.repo}")["default_branch"]
+        pr = self._api(
+            "pulls",
+            *("-f", f"title={title}", "-f", f"head={branch}"),
+            *("-f", f"base={base}", "-f", f"body={body}"),
+        )
+        return pr["html_url"]
+
+    def add_label(self, number: int, label: str) -> None:
+        self._api(f"issues/{number}/labels", "-f", f"labels[]={label}")
+
+    def remove_label(self, number: int, label: str) -> None:
+        try:
+            self._api(f"issues/{number}/labels/{quote(label)}", "-X", "DELETE")
+        except subprocess.CalledProcessError as e:
+            if "HTTP 404" not in e.stderr:  # 404: already gone, which is fine
+                raise
+
+    def comment(self, number: int, body: str) -> None:
+        self._api(f"issues/{number}/comments", "-f", f"body={body}")
+
+    def commentable_lines(self, pr: int) -> dict[str, set[int]]:
+        return commentable_lines(
+            gh_list(f"repos/{self.repo}/pulls/{pr}/files?per_page=100")
+        )
+
+    def resolve_own_threads(self, pr: int) -> None:
+        owner, name = self.repo.split("/")
+        # shortcut: first 100 threads only; paginate if PRs ever get more.
+        data = gh_api(
+            "graphql",
+            *("-f", f"owner={owner}", "-f", f"name={name}", "-F", f"pr={pr}"),
+            "-f",
+            "query=query($owner: String!, $name: String!, $pr: Int!) {"
+            " repository(owner: $owner, name: $name) { pullRequest(number: $pr) {"
+            " reviewThreads(first: 100) { nodes { id isResolved"
+            " comments(first: 1) { nodes { author { login } } } } } } } }",
+        )
+        threads = data["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"]
+        for thread_id in own_open_threads(threads, self.reviewer):
+            gh_api(
+                "graphql",
+                *("-f", f"id={thread_id}"),
+                "-f",
+                "query=mutation($id: ID!) {"
+                " resolveReviewThread(input: {threadId: $id}) { thread { id } } }",
+            )
+
+    def post_review(
+        self, pr: int, commit: str, event: str, body: str, comments: list[dict]
+    ) -> None:
+        payload = {
+            "commit_id": commit,
+            "event": event,
+            "body": body,
+            "comments": comments,
+        }
+        subprocess.run(
+            ["gh", "api", f"repos/{self.repo}/pulls/{pr}/reviews", "--input", "-"],
+            input=json.dumps(payload),
+            check=True,
+            capture_output=True,
+            text=True,
+        )
