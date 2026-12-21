@@ -42,7 +42,9 @@ Design: `docs/design.md` (read it first). Each step ends green (`uv run pytest`)
 - Platform-agnostic core: GitHub sits behind the `Forge` interface. Name and config paths avoid GitHub-specific terms.
 - v1 runs one task at a time, and a human approves the merge.
 - After v1: the refiner agent is the top priority.
-- Org `northarc-dev`, owned by the personal account (not the work `gh` login). Repos private to start: 2,000 Actions min/month, no branch protection.
+- Org `northarc-dev`, owned by the personal account (not the work `gh` login). The org exists only so the App can write the Project board.
+- `storymill` is public (free rulesets, unlimited Actions minutes). Ruleset on `main`: PR required with 0 approvals (a solo owner cannot approve their own PR), required check `test` (not strict), no force-push or deletion, no bypass. Squash-only merges, branches deleted on merge, fork PR workflows need approval for all outside contributors.
+- `storymill-sandbox` stays private with no rules.
 - Build backend `uv_build`, src layout, Python 3.13. Ruff (default rules + `I`) and pytest in one CI job.
 - Phase 0 commits go to local `main`, pushed at step 4; PRs after that.
 - Sandbox caller uses `@main` for workflow and `uvx` until `v0.1`, then pinned tags.
@@ -51,4 +53,4 @@ Design: `docs/design.md` (read it first). Each step ends green (`uv run pytest`)
 
 ## Progress
 Check off steps here as they land, so the next session knows where to resume.
-- [x] Phase 0 (steps 1-4): layout, deps, CI, org `northarc-dev` with private `storymill` and `storymill-sandbox`
+- [x] Phase 0 (steps 1-4): layout, deps, CI, org `northarc-dev` with `storymill` (public, ruleset on `main`) and private `storymill-sandbox`

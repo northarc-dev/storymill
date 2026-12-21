@@ -27,7 +27,7 @@ Built standalone (not on GitHub Agentic Workflows) because this is a learning pr
 - The agent step's environment holds only its provider API key, and the checkout uses `persist-credentials: false`. The CLI does every GitHub write, using the App token, in later steps.
 - Only users with write access can start or steer the loop. Comments from strangers are a prompt-injection risk.
 - `on-event` is state-driven and idempotent: the event only wakes it up, and `decide` reads current PR state (labels, reviews, CI, round count), so events dropped by concurrency lose nothing. `cancel-in-progress: false`.
-- The CLI only pushes to `agent/*` branches (repos start private on the free plan, so there is no branch protection).
+- The CLI only pushes to `agent/*` branches, as a second guard behind the target repo's own rules.
 - Concurrency group per issue/PR, job timeouts, and harness max-turns. No budget tracking in v1.
 
 ## Testing
