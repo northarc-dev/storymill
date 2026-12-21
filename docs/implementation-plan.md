@@ -49,6 +49,7 @@ Design: `docs/design.md` (read it first). Each step ends green (`uv run pytest`)
 - Phase 0 commits go to local `main`, pushed at step 4; PRs after that.
 - Sandbox caller uses `@main` for workflow and `uvx` until `v0.1`, then pinned tags.
 - Decisions on the loop itself (state-driven `on-event`, permission check on every trigger, cap counts every fixer run, no CI = green, bot resolves its own threads, `{summary}` results, config optional, `agent/*` push guard, per-role timeouts) live in `design.md`.
+- Reviewer is a second App, `northarc-storymill-reviewer` (see design.md, Security).
 - Deferred to Phase 3: reviewer model family, opencode vs goose.
 
 ## Progress

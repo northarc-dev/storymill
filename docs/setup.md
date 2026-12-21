@@ -18,6 +18,17 @@ One App acts for every agent. Its tokens, unlike `GITHUB_TOKEN`, start other wor
 4. Under "Private keys", generate a key. A `.pem` file downloads.
 5. Under "Install App", install it on `northarc-dev` with "Only select repositories": `storymill` and `storymill-sandbox`.
 
+## Reviewer App
+
+GitHub refuses approve and request-changes from a PR's author, and the writer App authors every agent PR. A second App posts the reviews.
+
+1. Open this link while signed in as an owner of `northarc-dev`:
+
+   https://github.com/organizations/northarc-dev/settings/apps/new?name=northarc-storymill-reviewer&url=https%3A%2F%2Fgithub.com%2Fnortharc-dev%2Fstorymill&public=false&webhook_active=false&contents=read&pull_requests=write
+
+2. Check the form: webhook inactive; Contents read only; Pull requests read and write; Metadata read only; nothing else; installable only on this account.
+3. Create it, note its Client ID, generate a private key, and install it on the same repos as the writer App.
+
 ## Secrets
 
 Org secrets are not available to private repos on the free plan, so set them per repo, in every repo that runs storymill:
@@ -25,6 +36,8 @@ Org secrets are not available to private repos on the free plan, so set them per
 ```
 gh secret set STORYMILL_APP_CLIENT_ID -R northarc-dev/storymill-sandbox --body <client id>
 gh secret set STORYMILL_APP_KEY -R northarc-dev/storymill-sandbox < path/to/key.pem
+gh secret set STORYMILL_REVIEWER_CLIENT_ID -R northarc-dev/storymill-sandbox --body <reviewer client id>
+gh secret set STORYMILL_REVIEWER_KEY -R northarc-dev/storymill-sandbox < path/to/reviewer-key.pem
 ```
 
-Repeat for `northarc-dev/storymill` when dogfooding starts. Then delete the downloaded `.pem`, or keep it in a password manager.
+Repeat for `northarc-dev/storymill` when dogfooding starts. Then delete the downloaded `.pem` files, or keep them in a password manager.
