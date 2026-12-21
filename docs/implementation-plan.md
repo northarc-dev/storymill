@@ -54,3 +54,4 @@ Design: `docs/design.md` (read it first). Each step ends green (`uv run pytest`)
 ## Progress
 Check off steps here as they land, so the next session knows where to resume.
 - [x] Phase 0 (steps 1-4): layout, deps, CI, org `northarc-dev` with `storymill` (public, ruleset on `main`) and private `storymill-sandbox`
+- [x] Phase 1 (steps 5-9): App `northarc-storymill` installed on both repos, fake adapter, `storymill implement`, reusable `loop.yml`. Spike passed 2026-12-21: label -> bot PR -> the PR's `opened` event started a second run.
