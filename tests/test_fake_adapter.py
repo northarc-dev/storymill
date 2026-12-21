@@ -1,0 +1,46 @@
+import pytest
+
+from storymill.agents import run_agent
+
+
+@pytest.fixture
+def workspace(tmp_path):
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    prompt = tmp_path / "prompt.md"
+    prompt.write_text("Do the thing.")
+    return checkout, prompt, tmp_path / "out"
+
+
+@pytest.mark.parametrize("role", ["implement", "fix"])
+def test_writer_roles_edit_the_checkout_and_summarize(workspace, role):
+    checkout, prompt, out = workspace
+    result = run_agent("fake", role, checkout, prompt, out)
+    assert (checkout / "storymill-fake.txt").read_text() == f"{role}\n"
+    assert result["summary"]
+
+
+def test_each_fix_adds_a_change(workspace):
+    checkout, prompt, out = workspace
+    run_agent("fake", "implement", checkout, prompt, out)
+    run_agent("fake", "fix", checkout, prompt, out)
+    assert (checkout / "storymill-fake.txt").read_text() == "implement\nfix\n"
+
+
+def test_reviewer_approves_by_default(workspace, monkeypatch):
+    monkeypatch.delenv("STORYMILL_FAKE_VERDICT", raising=False)
+    result = run_agent("fake", "review", *workspace)
+    assert result == {"verdict": "approve", "findings": []}
+
+
+def test_reviewer_can_block(workspace, monkeypatch):
+    monkeypatch.setenv("STORYMILL_FAKE_VERDICT", "block")
+    result = run_agent("fake", "review", *workspace)
+    assert result["verdict"] == "request_changes"
+    assert [f["severity"] for f in result["findings"]] == ["blocking"]
+
+
+def test_reviewer_leaves_checkout_untouched(workspace):
+    checkout, prompt, out = workspace
+    run_agent("fake", "review", checkout, prompt, out)
+    assert list(checkout.iterdir()) == []
