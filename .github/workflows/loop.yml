@@ -1,0 +1,60 @@
+# Reusable workflow: target repos call it with `secrets: inherit`.
+# Needs secrets STORYMILL_APP_CLIENT_ID and STORYMILL_APP_KEY (docs/setup.md).
+name: storymill-loop
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: storymill ref for uvx; keep it equal to the ref in the caller's `uses:`
+        type: string
+        default: main
+      harness:
+        type: string
+        default: fake
+
+jobs:
+  implement:
+    if: github.event_name == 'issues' && github.event.label.name == 'agent:ready'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.STORYMILL_APP_CLIENT_ID }}
+          private-key: ${{ secrets.STORYMILL_APP_KEY }}
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Commit as the App's bot user
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          SLUG: ${{ steps.token.outputs.app-slug }}
+        run: |
+          id=$(gh api "users/${SLUG}[bot]" --jq .id)
+          git config --global user.name "${SLUG}[bot]"
+          git config --global user.email "${id}+${SLUG}[bot]@users.noreply.github.com"
+      # shortcut: the agent runs in the same step as GH_TOKEN; split agent and
+      # GitHub writes into separate steps before real models run (Phase 3).
+      - name: Implement
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          REF: ${{ inputs.ref }}
+          HARNESS: ${{ inputs.harness }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: >
+          uvx --from "git+https://github.com/northarc-dev/storymill@${REF}"
+          storymill implement --repo "$GITHUB_REPOSITORY" --issue "$ISSUE" --harness "$HARNESS"
+
+  # Spike (step 9): proves a PR opened with the App token starts a workflow.
+  pr-event:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          ACTION: ${{ github.event.action }}
+          PR: ${{ github.event.pull_request.number }}
+          SENDER: ${{ github.event.sender.login }}
+        run: echo "storymill saw '$ACTION' on PR #$PR by $SENDER"
