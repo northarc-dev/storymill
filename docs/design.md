@@ -1,0 +1,47 @@
+# storymill design
+
+Issues on a GitHub Project are implemented, reviewed and fixed by agents in a loop until the PR is ready for a human to merge.
+
+Built standalone (not on GitHub Agentic Workflows) because this is a learning project and the core should stay portable to other platforms. Agents must be model-agnostic.
+
+## Architecture
+
+- **Workflows** are thin triggers. They call the `storymill` Python CLI, fetched with `uvx --from git+...@<ref>` pinned to the same tag as the reusable workflow.
+- **`core/`** holds pure decision logic: event + state -> actions. It knows nothing about the platform or the agent harness.
+- **`forge/`** defines a `Forge` interface with only the methods the loop needs: read issue, list/open PR, post review with findings, read unresolved threads, set/remove label, comment, set project status, get CI result and logs. `GitHubForge` is the only implementation in v1; `FakeForge` is used in tests.
+- **`agents/`** holds harness adapters. An adapter is a command template per harness. Contract: a checkout and a prompt file go in; file edits and `$STORYMILL_OUT/result.json` come out. The implementer and fixer write `{summary}`; the git diff is the real output, and a fix with no changes counts as a failed round. v1 ships Claude Code, opencode and a fake adapter.
+- **Config** lives in the target repo at `.storymill/config.yml`: harness and model per role, round cap, job timeout per role, labels, project. The file is optional: built-in defaults work without it, and it only overrides. The reviewer defaults to a different model family than the implementer. Prompt overrides go in `.storymill/prompts/<role>.md`. Repo conventions come from `AGENTS.md`.
+
+## The loop
+
+1. A user with write access labels an issue `agent:ready`. The CLI checks the sender's permission on every trigger, since triage users can also add labels. Issues come from a form template with Goal, Acceptance criteria and Out of scope.
+2. **Implement.** If another `agent/*` PR is open, remove `agent:ready`, comment "busy, re-label when the current PR is done" and stop. Otherwise create branch `agent/<issue>-<slug>`, run the implementer, commit and push with the CLI, and open a PR with `Closes #N`.
+3. **Review**, once CI is green on the bot PR (no check runs on the head commit counts as green). Before each review the CLI resolves the bot's own earlier threads; the reviewer re-raises what is still wrong. Human threads stay until a human resolves them. The reviewer emits findings as JSON: `{verdict, findings: [{severity: blocking|nit, file, line, body}]}`. The CLI posts one PR review. Any blocking finding means request changes; otherwise approve.
+4. **Fix.** Triggered by request changes (from the bot or a human), red CI, or `/storymill fix <note>` from a user with write access. The fixer gets the unresolved blocking threads or the CI logs. Then the loop goes back to step 3.
+5. **Stop.** Approved -> `agent:ready-for-human`, and a human squash-merges. Round cap reached (default 3, counting every fixer run on the PR, whatever triggered it) -> `agent:needs-human`.
+6. Each step mirrors Project Status and posts one summary comment: role, harness/model, round, duration, cost, run link.
+
+## Security and limits
+
+- One GitHub App acts for all agents. The Project board is org-owned so the App can write to it.
+- The agent step's environment holds only its provider API key, and the checkout uses `persist-credentials: false`. The CLI does every GitHub write, using the App token, in later steps.
+- Only users with write access can start or steer the loop. Comments from strangers are a prompt-injection risk.
+- `on-event` is state-driven and idempotent: the event only wakes it up, and `decide` reads current PR state (labels, reviews, CI, round count), so events dropped by concurrency lose nothing. `cancel-in-progress: false`.
+- The CLI only pushes to `agent/*` branches (repos start private on the free plan, so there is no branch protection).
+- Concurrency group per issue/PR, job timeouts, and harness max-turns. No budget tracking in v1.
+
+## Testing
+
+- Unit tests on `core/` with recorded GitHub event payloads and `FakeForge`.
+- End-to-end tests on a toy repo with the fake adapter, so no LLM cost. Real models run only when dogfooding on storymill.
+
+## Platform facts this design relies on (checked 2026-12-20)
+
+- Events caused by `GITHUB_TOKEN` do not start other workflows, and bot PRs made with it wait for approval. GitHub App tokens do start them.
+- Projects v2 changes cannot trigger Actions; they exist only as webhooks. Labels drive the loop; Project Status is a mirror.
+- `GITHUB_TOKEN` cannot write to Projects v2. Org projects need an App with the org Projects permission. User-owned projects need a classic PAT.
+- Concurrency groups keep only one pending run and cancel the rest.
+
+## After v1
+
+Refiner agent (next priority), auto-picking the next Ready item, parallel tasks, optional auto-merge, budget tracking, network lockdown for agents, a second forge.
