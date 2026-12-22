@@ -65,6 +65,26 @@ class PrState:
 
 
 @dataclass(frozen=True)
+class Reply:
+    author: str
+    body: str
+    can_write: bool  # a person with write access; False for storymill's Apps
+
+
+@dataclass(frozen=True)
+class EarlierFinding:
+    """An unresolved thread the reviewer started. The forge drops replies from
+    anyone but write-access users and storymill's Apps."""
+
+    id: str
+    severity: Literal["blocking", "nit"]
+    file: str
+    line: int | None  # None: the forge no longer knows the line
+    body: str
+    replies: tuple[Reply, ...] = ()
+
+
+@dataclass(frozen=True)
 class Implement:
     issue: int
 
