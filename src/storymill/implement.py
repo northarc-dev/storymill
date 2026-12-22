@@ -37,4 +37,4 @@ def implement(
         raise RuntimeError("The implementer made no changes.")
     git(checkout, "commit", "-m", f"{title} (#{issue})")
     git(checkout, "push", push_url, f"HEAD:refs/heads/{branch}")
-    return branch, result["summary"]
+    return branch, result.summary

@@ -1,9 +1,11 @@
 import json
 import os
 import subprocess
+from collections.abc import Callable
+from functools import cache
 from urllib.parse import quote
 
-from storymill.core.model import Event, IssueState, PrState
+from storymill.core.model import EarlierFinding, Event, IssueState, PrState, Reply
 
 WRITE_PERMISSIONS = {"admin", "write"}  # the API reports maintain as write
 CI_OK = {"success", "skipped", "neutral"}
@@ -90,16 +92,53 @@ def commentable_lines(files: list[dict]) -> dict[str, set[int]]:
     return lines
 
 
-def own_open_threads(threads: list[dict], login: str) -> list[str]:
-    """IDs of unresolved threads that `login` started."""
-    me = login.removesuffix("[bot]")  # GraphQL drops the [bot] suffix
-    ids = []
+def comment_login(comment: dict) -> str:
+    """The author's login as REST spells it. GraphQL drops an App's [bot]
+    suffix, which would let a user with the same name pass for the App."""
+    author = comment.get("author") or {}  # null: deleted account
+    suffix = "[bot]" if author.get("__typename") == "Bot" else ""
+    return author.get("login", "") + suffix
+
+
+def parse_earlier_findings(
+    threads: list[dict],
+    reviewer: str,
+    apps: set[str],
+    can_write: Callable[[str], bool],
+) -> list[EarlierFinding]:
+    """Unresolved threads that `reviewer` started. Replies from strangers are
+    dropped: they are a prompt-injection risk."""
+    can_write = cache(can_write)
+    findings = []
     for thread in threads:
-        first = thread["comments"]["nodes"][:1]
-        author = (first[0].get("author") or {}).get("login") if first else None
-        if not thread["isResolved"] and author == me:
-            ids.append(thread["id"])
-    return ids
+        comments = thread["comments"]["nodes"]
+        if (
+            thread["isResolved"]
+            or not comments
+            or comment_login(comments[0]) != reviewer
+        ):
+            continue
+        text = comments[0]["body"]
+        replies = []
+        for comment in comments[1:]:
+            login = comment_login(comment)
+            trusted = bool(login) and login not in apps and can_write(login)
+            if trusted or login in apps:
+                replies.append(Reply(login, comment["body"], trusted))
+        findings.append(
+            EarlierFinding(
+                id=thread["id"],
+                # Without a known prefix, blocking is the safe reading.
+                severity="nit" if text.startswith("**nit**:") else "blocking",
+                file=thread["path"],
+                line=thread["line"] or thread["originalLine"],
+                body=text.removeprefix("**nit**:")
+                .removeprefix("**blocking**:")
+                .strip(),
+                replies=tuple(replies),
+            )
+        )
+    return findings
 
 
 def is_agent_pr(pr: dict, repo: str) -> bool:
@@ -205,27 +244,42 @@ class GitHubForge:
             gh_list(f"repos/{self.repo}/pulls/{pr}/files?per_page=100")
         )
 
-    def resolve_own_threads(self, pr: int) -> None:
+    def earlier_findings(self, pr: int) -> list[EarlierFinding]:
         owner, name = self.repo.split("/")
-        # shortcut: first 100 threads only; paginate if PRs ever get more.
-        data = gh_api(
-            "graphql",
+        # shortcut: first 100 comments per thread; paginate if threads get longer.
+        pages = gh_api(
+            *("graphql", "--paginate", "--slurp"),
             *("-f", f"owner={owner}", "-f", f"name={name}", "-F", f"pr={pr}"),
             "-f",
-            "query=query($owner: String!, $name: String!, $pr: Int!) {"
+            "query=query($owner: String!, $name: String!, $pr: Int!,"
+            " $endCursor: String) {"
             " repository(owner: $owner, name: $name) { pullRequest(number: $pr) {"
-            " reviewThreads(first: 100) { nodes { id isResolved"
-            " comments(first: 1) { nodes { author { login } } } } } } } }",
+            " reviewThreads(first: 100, after: $endCursor) {"
+            " pageInfo { hasNextPage endCursor }"
+            " nodes { id isResolved path line originalLine comments(first: 100) {"
+            " nodes { body author { login __typename } } } } } } } }",
         )
-        threads = data["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"]
-        for thread_id in own_open_threads(threads, self.reviewer):
-            gh_api(
-                "graphql",
-                *("-f", f"id={thread_id}"),
-                "-f",
-                "query=mutation($id: ID!) {"
-                " resolveReviewThread(input: {threadId: $id}) { thread { id } } }",
-            )
+        threads = [
+            thread
+            for page in pages
+            for thread in page["data"]["repository"]["pullRequest"]["reviewThreads"][
+                "nodes"
+            ]
+        ]
+        return parse_earlier_findings(
+            threads, self.reviewer, {self.bot, self.reviewer}, self.can_write
+        )
+
+    def close_thread(self, thread_id: str, reply: str) -> None:
+        gh_api(
+            "graphql",
+            *("-f", f"id={thread_id}", "-f", f"body={reply}"),
+            "-f",
+            "query=mutation($id: ID!, $body: String!) {"
+            " addPullRequestReviewThreadReply(input:"
+            " {pullRequestReviewThreadId: $id, body: $body}) { comment { id } }"
+            " resolveReviewThread(input: {threadId: $id}) { thread { id } } }",
+        )
 
     def post_review(
         self, pr: int, commit: str, event: str, body: str, comments: list[dict]

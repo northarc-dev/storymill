@@ -1,6 +1,9 @@
+import json
+
 import pytest
 
 from storymill.agents import run_agent
+from storymill.results import EarlierStatus, ReviewResult
 
 
 @pytest.fixture
@@ -17,7 +20,7 @@ def test_writer_roles_edit_the_checkout_and_summarize(workspace, role):
     checkout, prompt, out = workspace
     result = run_agent("fake", role, checkout, prompt, out)
     assert (checkout / "storymill-fake.txt").read_text() == f"{role}\n"
-    assert result["summary"]
+    assert result.summary
 
 
 def test_each_fix_adds_a_change(workspace):
@@ -29,15 +32,22 @@ def test_each_fix_adds_a_change(workspace):
 
 def test_reviewer_approves_by_default(workspace, monkeypatch):
     monkeypatch.delenv("STORYMILL_FAKE_VERDICT", raising=False)
+    monkeypatch.delenv("STORYMILL_FAKE_EARLIER", raising=False)
     result = run_agent("fake", "review", *workspace)
-    assert result == {"verdict": "approve", "findings": []}
+    assert result == ReviewResult(earlier=[], findings=[])
 
 
 def test_reviewer_can_block(workspace, monkeypatch):
     monkeypatch.setenv("STORYMILL_FAKE_VERDICT", "block")
     result = run_agent("fake", "review", *workspace)
-    assert result["verdict"] == "request_changes"
-    assert [f["severity"] for f in result["findings"]] == ["blocking"]
+    assert [f.severity for f in result.findings] == ["blocking"]
+
+
+def test_reviewer_reports_earlier_statuses(workspace, monkeypatch):
+    status = {"id": "T1", "status": "fixed", "reason": "Gone."}
+    monkeypatch.setenv("STORYMILL_FAKE_EARLIER", json.dumps([status]))
+    result = run_agent("fake", "review", *workspace)
+    assert result.earlier == [EarlierStatus(**status)]
 
 
 def test_reviewer_leaves_checkout_untouched(workspace):

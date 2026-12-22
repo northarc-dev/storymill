@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 
-from storymill.core.model import Event, IssueState, PrState
+from storymill.core.model import EarlierFinding, Event, IssueState, PrState
 
 
 @dataclass
@@ -13,7 +13,8 @@ class FakeForge:
     labels: dict[int, set[str]] = field(default_factory=dict)
     comments: dict[int, list[str]] = field(default_factory=dict)
     diff_lines: dict[str, set[int]] = field(default_factory=dict)
-    open_threads: int = 0  # the reviewer's unresolved threads
+    earlier: list[EarlierFinding] = field(default_factory=list)
+    closed_threads: dict[str, str] = field(default_factory=dict)  # id -> reply
     reviews: list[dict] = field(default_factory=list)
 
     def read_event(self) -> Event:
@@ -43,8 +44,11 @@ class FakeForge:
     def commentable_lines(self, pr: int) -> dict[str, set[int]]:
         return self.diff_lines
 
-    def resolve_own_threads(self, pr: int) -> None:
-        self.open_threads = 0
+    def earlier_findings(self, pr: int) -> list[EarlierFinding]:
+        return [f for f in self.earlier if f.id not in self.closed_threads]
+
+    def close_thread(self, thread_id: str, reply: str) -> None:
+        self.closed_threads[thread_id] = reply
 
     def post_review(
         self, pr: int, commit: str, event: str, body: str, comments: list[dict]
