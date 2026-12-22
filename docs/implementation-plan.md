@@ -56,9 +56,10 @@ Design: `docs/design.md` (read it first). Each step ends green (`uv run pytest`)
 - Build backend `uv_build`, src layout, Python 3.13. Ruff (default rules + `I`) and pytest in one CI job.
 - Phase 0 commits go to local `main`, pushed at step 4; PRs after that.
 - Sandbox caller uses `@main` for workflow and `uvx` until `v0.1`, then pinned tags.
-- Decisions on the loop itself (state-driven `on-event`, permission check on every trigger, cap counts every fixer run, no CI = green, bot resolves its own threads, `{summary}` results, config optional, `agent/*` push guard, per-role timeouts) live in `design.md`.
+- Decisions on the loop itself (state-driven `on-event`, permission check on every trigger, cap counts every fixer run, no CI = green, earlier findings tracked by status, `{summary}` results, config optional, `agent/*` push guard, per-role timeouts) live in `design.md`.
 - Reviewer is a second App, `northarc-storymill-reviewer` (see design.md, Security).
 - Deferred to Phase 3: reviewer model family, opencode vs goose.
+- Step 14: `pydantic>=2,<3`; the three result models go in `src/storymill/results.py`; `review.py` uses `ReviewResult`; the fake adapter also returns `earlier` statuses, driven by an env var. Review rules are in design.md, step 3.
 
 ## Progress
 
@@ -66,6 +67,7 @@ Check off steps here as they land, so the next session knows where to resume.
 
 - [x] Phase 0 (steps 1-4): layout, deps, CI, org `northarc-dev` with `storymill` (public, ruleset on `main`) and private `storymill-sandbox`
 - [x] Phase 1 (steps 5-9): App `northarc-storymill` installed on both repos, fake adapter, `storymill implement`, reusable `loop.yml`. Spike passed 2026-12-21: label -> bot PR -> the PR's `opened` event started a second run.
+- [x] Phase 2 steps 10-13: `decide`, forge, config loader, review posting; reviewer App `northarc-storymill-reviewer`. Next: step 14.
 
 ## Later (after v1)
 
