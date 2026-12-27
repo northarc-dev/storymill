@@ -7,7 +7,7 @@ from storymill.core.model import EarlierFinding, Event, IssueState, PrState
 class FakeForge:
     """In-memory Forge: preset event and states, records every write."""
 
-    event: Event | None = None
+    event: Event = field(default_factory=lambda: Event("other", ""))
     issues: dict[int, IssueState] = field(default_factory=dict)
     prs: dict[int, PrState] = field(default_factory=dict)
     labels: dict[int, set[str]] = field(default_factory=dict)

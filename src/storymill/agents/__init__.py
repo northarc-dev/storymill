@@ -6,22 +6,22 @@ import subprocess
 import sys
 from pathlib import Path
 
-from storymill.results import RESULTS, FixResult, ImplementResult, ReviewResult
+from storymill.results import RoleResult
 
 ADAPTERS = {
     "fake": [sys.executable, "-m", "storymill.agents.fake"],
 }
 
 
-def run_agent(
-    harness: str, role: str, checkout: Path, prompt: Path, out: Path
-) -> ImplementResult | ReviewResult | FixResult:
+def run_agent[R: RoleResult](
+    harness: str, result_type: type[R], checkout: Path, prompt: Path, out: Path
+) -> R:
     out.mkdir(parents=True, exist_ok=True)
     env = {
         **os.environ,
-        "STORYMILL_ROLE": role,
+        "STORYMILL_ROLE": result_type.role,
         "STORYMILL_PROMPT": str(prompt),
         "STORYMILL_OUT": str(out),
     }
     subprocess.run(ADAPTERS[harness], cwd=checkout, env=env, check=True)
-    return RESULTS[role].model_validate_json((out / "result.json").read_bytes())
+    return result_type.model_validate_json((out / "result.json").read_bytes())

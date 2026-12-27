@@ -12,6 +12,9 @@ class Labels:
     needs_human: str = "agent:needs-human"
 
 
+CiStatus = Literal["pending", "success", "failure", "none"]  # none: repo has no CI
+Verdict = Literal["approved", "changes_requested"]
+
 ROLES = ("implement", "review", "fix")
 
 
@@ -58,8 +61,8 @@ class PrState:
     is_agent: bool  # head branch is agent/*
     labels: frozenset[str]
     sender_can_write: bool
-    ci: Literal["pending", "success", "failure", "none"]  # none: repo has no CI
-    bot_review: Literal["approved", "changes_requested"] | None  # on the head
+    ci: CiStatus
+    bot_review: Verdict | None  # on the head
     human_changes_requested: bool  # by a trusted human, on the head
     fix_rounds: int  # bot commits after the implementer's first
 

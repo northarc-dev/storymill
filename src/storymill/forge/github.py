@@ -5,12 +5,24 @@ from collections.abc import Callable
 from functools import cache
 from urllib.parse import quote
 
-from storymill.core.model import EarlierFinding, Event, IssueState, PrState, Reply
+from storymill.core.model import (
+    CiStatus,
+    EarlierFinding,
+    Event,
+    IssueState,
+    PrState,
+    Reply,
+    Verdict,
+)
 
 WRITE_PERMISSIONS = {"admin", "write"}  # the API reports maintain as write
 CI_OK = {"success", "skipped", "neutral"}
 # cancelled is left out: concurrency cancels superseded runs, so it is not red.
 CI_RED = {"failure", "timed_out", "startup_failure", "action_required"}
+VERDICTS: dict[str, Verdict] = {
+    "APPROVED": "approved",
+    "CHANGES_REQUESTED": "changes_requested",
+}
 
 
 def gh_api(*args: str):
@@ -44,7 +56,7 @@ def parse_event(name: str, payload: dict) -> Event:
     return Event("other", sender)
 
 
-def ci_status(runs: list[dict], workflows: tuple[str, ...]) -> str:
+def ci_status(runs: list[dict], workflows: tuple[str, ...]) -> CiStatus:
     """Runs come newest first, as the API returns them."""
     if not workflows:
         return "none"
@@ -201,10 +213,7 @@ class GitHubForge:
             labels=frozenset(label["name"] for label in pr["labels"]),
             sender_can_write=self.can_write(sender),
             ci=ci_status(runs["workflow_runs"], self.ci_workflows),
-            bot_review={
-                "APPROVED": "approved",
-                "CHANGES_REQUESTED": "changes_requested",
-            }.get(reviews.get(self.reviewer, "")),
+            bot_review=VERDICTS.get(reviews.get(self.reviewer, "")),
             human_changes_requested=any(
                 state == "CHANGES_REQUESTED" and self.can_write(user)
                 for user, state in reviews.items()

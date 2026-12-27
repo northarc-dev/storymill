@@ -3,11 +3,11 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from storymill.results import RESULTS
+from storymill.results import FixResult, ImplementResult, ReviewResult
 
 
-def parse(role, data):
-    return RESULTS[role].model_validate_json(json.dumps(data))
+def parse(result_type, data):
+    return result_type.model_validate_json(json.dumps(data))
 
 
 def finding(**changes):
@@ -19,7 +19,7 @@ def status(**changes):
 
 
 def test_review_without_earlier_statuses_is_valid():
-    result = parse("review", {"findings": [finding()]})
+    result = parse(ReviewResult, {"findings": [finding()]})
     assert result.earlier == [] and result.findings[0].line == 3
 
 
@@ -43,23 +43,23 @@ def test_review_without_earlier_statuses_is_valid():
 )
 def test_rejects_malformed_review(data):
     with pytest.raises(ValidationError):
-        parse("review", data)
+        parse(ReviewResult, data)
 
 
-@pytest.mark.parametrize("role", ["implement", "fix"])
+@pytest.mark.parametrize("result_type", [ImplementResult, FixResult])
 @pytest.mark.parametrize("data", [{}, {"summary": " "}, {"summary": 1}])
-def test_writer_roles_need_a_summary(role, data):
+def test_writer_roles_need_a_summary(result_type, data):
     with pytest.raises(ValidationError):
-        parse(role, data)
+        parse(result_type, data)
 
 
 def test_errors_do_not_echo_agent_text():
     with pytest.raises(ValidationError) as e:
-        parse("review", {"findings": [finding(line="s3cret")]})
+        parse(ReviewResult, {"findings": [finding(line="s3cret")]})
     assert "s3cret" not in str(e.value)
 
 
 def test_errors_on_broken_json_do_not_echo_agent_text():
     with pytest.raises(ValidationError) as e:
-        RESULTS["fix"].model_validate_json("s3cret {")
+        FixResult.model_validate_json("s3cret {")
     assert "s3cret" not in str(e.value)

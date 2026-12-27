@@ -53,7 +53,7 @@ Design: `docs/design.md` (read it first). Each step ends green (`uv run pytest`)
 - Org `northarc-dev`, owned by the personal account (not the work `gh` login). The org exists only so the App can write the Project board.
 - `storymill` is public (free rulesets, unlimited Actions minutes). Ruleset on `main`: PR required with 0 approvals (a solo owner cannot approve their own PR), required check `test` (not strict), no force-push or deletion, no bypass. Squash-only merges, branches deleted on merge, fork PR workflows need approval for all outside contributors.
 - `storymill-sandbox` stays private with no rules.
-- Build backend `uv_build`, src layout, Python 3.13. Ruff (default rules + `I`) and pytest in one CI job.
+- Build backend `uv_build`, src layout, Python 3.13. Ruff (default rules + `I`), ty and pytest in one CI job, and in `.githooks/pre-push` (enable once per clone: `git config core.hooksPath .githooks`).
 - Phase 0 commits go to local `main`, pushed at step 4; PRs after that.
 - Sandbox caller uses `@main` for workflow and `uvx` until `v0.1`, then pinned tags.
 - Decisions on the loop itself (state-driven `on-event`, permission check on every trigger, cap counts every fixer run, no CI = green, earlier findings tracked by status, `{summary}` results, config optional, `agent/*` push guard, per-role timeouts) live in `design.md`.
