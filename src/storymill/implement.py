@@ -4,6 +4,7 @@ import tempfile
 from pathlib import Path
 
 from storymill.agents import run_agent
+from storymill.results import ImplementResult
 
 
 def branch_name(issue: int, title: str) -> str:
@@ -31,10 +32,12 @@ def implement(
     with tempfile.TemporaryDirectory() as tmp:
         prompt = Path(tmp) / "prompt.md"
         prompt.write_text(f"Implement issue #{issue}: {title}\n\n{body}\n")
-        result = run_agent(harness, "implement", checkout, prompt, Path(tmp) / "out")
+        result = run_agent(
+            harness, ImplementResult, checkout, prompt, Path(tmp) / "out"
+        )
     git(checkout, "add", "-A")
     if not git(checkout, "status", "--porcelain"):
         raise RuntimeError("The implementer made no changes.")
     git(checkout, "commit", "-m", f"{title} (#{issue})")
     git(checkout, "push", push_url, f"HEAD:refs/heads/{branch}")
-    return branch, result["summary"]
+    return branch, result.summary

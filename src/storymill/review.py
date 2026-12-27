@@ -1,53 +1,47 @@
-"""Turn the reviewer's result.json into one PR review."""
+"""Turn the reviewer's result into one PR review and settle its earlier findings."""
 
-from dataclasses import dataclass
-
+from storymill.core.model import EarlierFinding
 from storymill.forge import Forge
-
-SEVERITIES = ("blocking", "nit")
+from storymill.results import EarlierStatus, Finding, ReviewResult
 
 
 class InvalidReview(ValueError):
     pass
 
 
-@dataclass(frozen=True)
-class Finding:
-    severity: str
-    file: str
-    line: int
-    body: str
-
-
-def parse_findings(result: dict) -> list[Finding]:
-    """Validate agent output: it is untrusted, so reject anything malformed.
-    The verdict field is ignored; it follows from the findings."""
-    findings = result.get("findings") if isinstance(result, dict) else None
-    if not isinstance(findings, list):
-        raise InvalidReview("result.json needs a findings list")
-    parsed = []
-    for i, f in enumerate(findings):
-        if not (
-            isinstance(f, dict)
-            and f.get("severity") in SEVERITIES
-            and isinstance(f.get("file"), str)
-            and f["file"]
-            and type(f.get("line")) is int
-            and f["line"] >= 1
-            and isinstance(f.get("body"), str)
-            and f["body"].strip()
+def settle_earlier(
+    earlier: list[EarlierFinding], statuses: list[EarlierStatus]
+) -> tuple[dict[str, str], list[EarlierFinding]]:
+    """Return (thread id -> closing reply, findings that are still open)."""
+    by_id = {s.id: s for s in statuses}
+    if len(by_id) != len(statuses):
+        raise InvalidReview("an earlier finding has more than one status")
+    if not by_id.keys() <= {f.id for f in earlier}:
+        raise InvalidReview("a status has an unknown finding id")
+    closed, still_open = {}, []
+    for finding in earlier:
+        status = by_id.get(finding.id)
+        if (
+            status is None
+            or status.status == "still-open"
+            # Only a person with write access may dismiss a finding.
+            or status.status == "dismissed"
+            and not any(reply.can_write for reply in finding.replies)
         ):
-            raise InvalidReview(f"finding {i} is malformed: {f!r}")
-        parsed.append(Finding(f["severity"], f["file"], f["line"], f["body"]))
-    return parsed
+            still_open.append(finding)
+        else:
+            closed[finding.id] = f"{status.status.capitalize()}: {status.reason}"
+    return closed, still_open
 
 
 def build_review(
-    findings: list[Finding], commentable: dict[str, set[int]]
+    findings: list[Finding],
+    commentable: dict[str, set[int]],
+    still_open: list[EarlierFinding],
 ) -> tuple[str, str, list[dict]]:
     """Return (event, body, inline comments). Findings on lines outside the
     diff go in the body, since GitHub rejects the whole review otherwise."""
-    blocking = any(f.severity == "blocking" for f in findings)
+    blocking = any(f.severity == "blocking" for f in [*findings, *still_open])
     event = "REQUEST_CHANGES" if blocking else "APPROVE"
     heading = "Changes requested" if blocking else "Approved"
     comments, outside = [], []
@@ -65,12 +59,28 @@ def build_review(
     return event, body, comments
 
 
-def post_review(forge: Forge, pr: int, commit: str, result: dict) -> str:
-    """Resolve the reviewer's earlier threads, then post the new review.
-    The reviewer raises again whatever is still wrong. Returns the event."""
+def close_settled(
+    forge: Forge, result: ReviewResult, earlier: list[EarlierFinding]
+) -> None:
+    """Close the settled threads. Run it before post_review and with the writer
+    App's token: GitHub lets only tokens that can push resolve threads."""
+    closed, _ = settle_earlier(earlier, result.earlier)
+    for thread_id, reply in closed.items():
+        forge.close_thread(thread_id, reply)
+
+
+def post_review(
+    forge: Forge,
+    pr: int,
+    commit: str,
+    result: ReviewResult,
+    earlier: list[EarlierFinding],
+) -> str:
+    """Post the review with the reviewer App's token. `earlier` is what the
+    reviewer was given. Returns the event."""
+    _, still_open = settle_earlier(earlier, result.earlier)
     event, body, comments = build_review(
-        parse_findings(result), forge.commentable_lines(pr)
+        result.findings, forge.commentable_lines(pr), still_open
     )
-    forge.resolve_own_threads(pr)
     forge.post_review(pr, commit, event, body, comments)
     return event

@@ -53,7 +53,7 @@ Design: `docs/design.md` (read it first). Each step ends green (`uv run pytest`)
 - Org `northarc-dev`, owned by the personal account (not the work `gh` login). The org exists only so the App can write the Project board.
 - `storymill` is public (free rulesets, unlimited Actions minutes). Ruleset on `main`: PR required with 0 approvals (a solo owner cannot approve their own PR), required check `test` (not strict), no force-push or deletion, no bypass. Squash-only merges, branches deleted on merge, fork PR workflows need approval for all outside contributors.
 - `storymill-sandbox` stays private with no rules.
-- Build backend `uv_build`, src layout, Python 3.13. Ruff (default rules + `I`) and pytest in one CI job.
+- Build backend `uv_build`, src layout, Python 3.13. Ruff (default rules + `I`), ty and pytest in one CI job, and in `.githooks/pre-push` (enable once per clone: `git config core.hooksPath .githooks`).
 - Phase 0 commits go to local `main`, pushed at step 4; PRs after that.
 - Sandbox caller uses `@main` for workflow and `uvx` until `v0.1`, then pinned tags.
 - Decisions on the loop itself (state-driven `on-event`, permission check on every trigger, cap counts every fixer run, no CI = green, earlier findings tracked by status, `{summary}` results, config optional, `agent/*` push guard, per-role timeouts) live in `design.md`.
@@ -67,7 +67,8 @@ Check off steps here as they land, so the next session knows where to resume.
 
 - [x] Phase 0 (steps 1-4): layout, deps, CI, org `northarc-dev` with `storymill` (public, ruleset on `main`) and private `storymill-sandbox`
 - [x] Phase 1 (steps 5-9): App `northarc-storymill` installed on both repos, fake adapter, `storymill implement`, reusable `loop.yml`. Spike passed 2026-12-21: label -> bot PR -> the PR's `opened` event started a second run.
-- [x] Phase 2 steps 10-13: `decide`, forge, config loader, review posting; reviewer App `northarc-storymill-reviewer`. Next: step 14.
+- [x] Phase 2 steps 10-13: `decide`, forge, config loader, review posting; reviewer App `northarc-storymill-reviewer`.
+- [x] Step 14: `results.py`, earlier findings settled by status. Nothing calls it yet: step 16 must run `close_settled` with the writer App's token, then `post_review` with the reviewer App's. Resolving threads with an App token is untested; check it in the sandbox. Next: step 15.
 
 ## Later (after v1)
 

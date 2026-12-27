@@ -1,6 +1,8 @@
 """Deterministic agent for tests and E2E runs without LLM cost.
 
 STORYMILL_FAKE_VERDICT=approve|block sets what the reviewer says.
+STORYMILL_FAKE_EARLIER is a JSON list of {id, status, reason}: the reviewer's
+statuses for its earlier findings (default: none, so they all stay open).
 """
 
 import json
@@ -15,19 +17,18 @@ def main() -> None:
     out = Path(os.environ["STORYMILL_OUT"])
     if role == "review":
         if os.environ.get("STORYMILL_FAKE_VERDICT", "approve") == "block":
-            result = {
-                "verdict": "request_changes",
-                "findings": [
-                    {
-                        "severity": "blocking",
-                        "file": FAKE_FILE,
-                        "line": 1,
-                        "body": "Fake blocking finding.",
-                    }
-                ],
-            }
+            findings = [
+                {
+                    "severity": "blocking",
+                    "file": FAKE_FILE,
+                    "line": 1,
+                    "body": "Fake blocking finding.",
+                }
+            ]
         else:
-            result = {"verdict": "approve", "findings": []}
+            findings = []
+        earlier = json.loads(os.environ.get("STORYMILL_FAKE_EARLIER", "[]"))
+        result = {"earlier": earlier, "findings": findings}
     else:
         with open(FAKE_FILE, "a") as f:
             f.write(f"{role}\n")
