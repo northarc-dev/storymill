@@ -1,8 +1,16 @@
 # Setup
 
-## GitHub App
+Two parts: create the two GitHub Apps once per org, then add storymill to each repo. How the loop works is in [design.md](design.md#the-flow-at-a-glance).
 
-One App acts for every agent. Its tokens, unlike `GITHUB_TOKEN`, start other workflows, and it can write the org Project board.
+storymill runs only a fake agent today: it appends a line to `storymill-fake.txt` and approves its own work. Real agents come in Phase 3, so for now an install only shows the loop.
+
+## Create the Apps (once per org)
+
+Already done for `northarc-dev`. The Apps can only be installed there, so another org needs its own two. Any names work, since storymill reads them from the App tokens.
+
+### Writer App
+
+This App opens PRs, pushes, labels and comments. Its tokens, unlike `GITHUB_TOKEN`, start other workflows, and it can write the org Project board.
 
 1. Open this link while signed in as an owner of `northarc-dev`. It prefills the form:
 
@@ -18,7 +26,7 @@ One App acts for every agent. Its tokens, unlike `GITHUB_TOKEN`, start other wor
 4. Under "Private keys", generate a key. A `.pem` file downloads.
 5. Under "Install App", install it on `northarc-dev` with "Only select repositories": `storymill` and `storymill-sandbox`.
 
-## Reviewer App
+### Reviewer App
 
 GitHub refuses approve and request-changes from a PR's author, and the writer App authors every agent PR. A second App posts the reviews.
 
@@ -29,22 +37,39 @@ GitHub refuses approve and request-changes from a PR's author, and the writer Ap
 2. Check the form: webhook inactive; Contents read only; Pull requests read and write; Metadata read only; nothing else; installable only on this account.
 3. Create it, note its Client ID, generate a private key, and install it on the same repos as the writer App.
 
-## Secrets
+## Add storymill to a repo
 
-Org secrets are not available to private repos on the free plan, so set them per repo, in every repo that runs storymill:
+You need admin access to the repo, and it must be in the org that owns the Apps.
+
+### 1. Install both Apps on the repo
+
+In the org settings, under "GitHub Apps", configure each App and add the repo to its selected repositories.
+
+### 2. Add the secrets
+
+Org secrets are not available to private repos on the free plan, so set them per repo. Each App has a Client ID on its settings page and a private key (`.pem`):
 
 ```
-gh secret set STORYMILL_APP_CLIENT_ID -R northarc-dev/storymill-sandbox --body <client id>
-gh secret set STORYMILL_APP_KEY -R northarc-dev/storymill-sandbox < path/to/key.pem
-gh secret set STORYMILL_REVIEWER_CLIENT_ID -R northarc-dev/storymill-sandbox --body <reviewer client id>
-gh secret set STORYMILL_REVIEWER_KEY -R northarc-dev/storymill-sandbox < path/to/reviewer-key.pem
+REPO=northarc-dev/<repo>
+gh secret set STORYMILL_APP_CLIENT_ID -R $REPO --body <writer client id>
+gh secret set STORYMILL_APP_KEY -R $REPO < path/to/writer-key.pem
+gh secret set STORYMILL_REVIEWER_CLIENT_ID -R $REPO --body <reviewer client id>
+gh secret set STORYMILL_REVIEWER_KEY -R $REPO < path/to/reviewer-key.pem
 ```
 
-Repeat for `northarc-dev/storymill` when dogfooding starts. Then delete the downloaded `.pem` files, or keep them in a password manager.
+Keep the `.pem` files in a password manager, not on disk: the next repo needs them too. A lost key can be replaced on the App's settings page.
 
-## Caller workflow
+### 3. Create the start label
 
-Add this as `.github/workflows/storymill.yml` on the default branch of the target repo. If the repo has CI, uncomment `workflow_run` and list the same workflow names as in `ci.workflows` in `.storymill/config.yml`.
+```
+gh label create agent:ready -R $REPO --description "Start the storymill loop"
+```
+
+GitHub creates the two result labels, `agent:ready-for-human` and `agent:needs-human`, the first time storymill uses them.
+
+### 4. Add the workflow
+
+Add this as `.github/workflows/storymill.yml` on the default branch. If the repo has CI, uncomment `workflow_run` and list the names of the CI workflows (their `name:`, not the file name).
 
 ```yaml
 name: storymill
@@ -70,3 +95,49 @@ jobs:
       contents: read
     secrets: inherit
 ```
+
+### 5. Add the config (only if the repo has CI, or to change a default)
+
+Add `.storymill/config.yml` on the default branch. Every key is optional. These are the defaults, except `ci.workflows`, which is empty by default:
+
+```yaml
+ci:
+  workflows: [ci] # the same names as under workflow_run
+round_cap: 3 # fix rounds before the loop stops for a human
+labels:
+  ready: agent:ready
+  ready_for_human: agent:ready-for-human
+  needs_human: agent:needs-human
+roles: # implement, review and fix take the same keys
+  implement:
+    harness: fake # the only one so far
+    timeout_minutes: 30
+```
+
+- List only workflows that run on every push to a PR. storymill waits for all of them, so one that is skipped by a path filter blocks the review.
+- Without `ci.workflows`, storymill does not look at CI and reviews right after each push.
+
+### 6. Try it
+
+1. Create an issue and add the label `agent:ready`. You need write access; the label does nothing from anyone else.
+2. After a minute or two, a PR from the writer App appears on a branch named `agent/<issue>-<title>`.
+3. The reviewer App reviews it, and the PR ends with one of the two result labels.
+
+## Use it
+
+| You want to | Do this |
+|---|---|
+| Start work on an issue | Add `agent:ready` to it |
+| Ask for a change | Request changes in a review, while the PR has no result label |
+| Ask for a change on a PR with a result label | Comment `/storymill fix <what to change>` |
+| Disagree with a finding | Reply in its thread with the reason. A reply starts nothing by itself; the reviewer reads it at the next review and can dismiss the finding |
+| Accept the work | Squash-merge the PR; storymill never merges |
+| Stop the loop | Close the PR |
+
+## When something looks stuck
+
+- **Nothing happened after the label:** look for a `storymill` run in the Actions tab. No run means the workflow is not on the default branch. A run that did nothing usually means the person who added the label has no write access.
+- **"Busy with #N" on the issue:** storymill works on one PR at a time. Merge or close that PR, then add the label again.
+- **The PR is never reviewed:** a workflow in `ci.workflows` has not completed on the last commit, its name does not match, or `workflow_run` is missing from the caller.
+- **A run failed:** the error is only in the Actions log; nothing is posted on the issue or PR yet. Re-run it from there.
+- **Starting an issue again after closing its PR:** delete the old `agent/...` branch first, since storymill never overwrites a branch.

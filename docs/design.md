@@ -4,6 +4,40 @@ Issues on a GitHub Project are implemented, reviewed and fixed by agents in a lo
 
 Built standalone (not on GitHub Agentic Workflows) because this is a learning project and the core should stay portable to other platforms. Agents must be model-agnostic.
 
+## The flow at a glance
+
+```mermaid
+flowchart TD
+    ready["Human adds agent:ready to an issue"] --> implement["Implementer writes the change, bot opens a PR"]
+    implement --> ci{"CI"}
+    ci -- red --> cap{"Rounds left?"}
+    ci -- "green, or no CI" --> review{"Reviewer"}
+    review -- "requests changes" --> cap
+    review -- approves --> done["agent:ready-for-human"]
+    cap -- yes --> fix["Fixer pushes one commit"]
+    cap -- no --> stuck["agent:needs-human"]
+    fix --> ci
+    done --> merge["Human merges"]
+    done -- "/storymill fix" --> fix
+    stuck -- "/storymill fix" --> fix
+```
+
+No process runs between the steps. Each arrow is a GitHub event (a label, a push, a CI result, a review, a comment) that starts a new workflow run. The run reads the current state of the issue or PR, does at most one step, and ends. What it pushes or posts is the event that starts the next one.
+
+Every run has up to three jobs, each on its own machine:
+
+| Job | Does | Has App tokens |
+|---|---|---|
+| `decide` | Reads the event and state. Sets labels and comments, or writes a task (`task.json`: role, commit, prompt). | Yes |
+| `agent` | Runs the agent on a checkout of that commit. Leaves `result.json` and a patch. | No |
+| `finish` | Checks the result. Pushes the patch and opens the PR, or closes settled threads and posts the review. | Yes |
+
+If no agent is needed, only `decide` runs.
+
+### Not built yet
+
+This document describes v1 as planned. Still missing: real agents (Claude Code and opencode adapters, prompt overrides, max-turns), containers, the secret scan, the Project Status mirror, the summary comment per step, and the issue form. Only the fake adapter exists. The implementation plan tracks progress.
+
 ## Architecture
 
 - **Workflows** are thin triggers. They call the `storymill` Python CLI, fetched with `uvx --from git+...@<ref>` pinned to the same tag as the reusable workflow.
@@ -16,13 +50,13 @@ Built standalone (not on GitHub Agentic Workflows) because this is a learning pr
 
 1. A user with write access labels an issue `agent:ready`. The CLI checks the sender's permission on every trigger, since triage users can also add labels. Issues come from a form template with Goal, Acceptance criteria and Out of scope.
 2. **Implement.** If another `agent/*` PR is open (including one waiting for a human to merge), remove `agent:ready`, comment "busy, re-label when the current PR is done" and stop. Otherwise create branch `agent/<issue>-<slug>`, run the implementer, commit and push with the CLI, and open a PR with `Closes #N`.
-3. **Review**, once CI is green on the PR's head commit and the bot has not reviewed that commit yet. CI results arrive as `workflow_run: completed` (Actions-created check suites start no workflows), so the CI workflow names go in config `ci.workflows` and in the caller's trigger; an empty list means no CI, and review starts right after each push. Human approvals and comments are ignored; the human merges anyway. The reviewer gets its earlier open findings with their thread replies and gives each a status: `fixed`, `still-open`, `obsolete`, `withdrawn`, or `dismissed` (a write-access user replied with a reason). The CLI replies to each closed finding's thread with its status and resolves it; `still-open` threads stay. Human threads stay until a human resolves them. The reviewer also emits new findings, each `{severity: blocking|nit, file, line, body}`.
+3. **Review**, once CI is green on the PR's head commit and the bot has not reviewed that commit yet. CI results arrive as `workflow_run: completed` (Actions-created check suites start no workflows), so the CI workflow names go in config `ci.workflows` and in the caller's trigger; an empty list means no CI, and review starts right after each push. Human approvals and comments (other than `/storymill fix`) are ignored; the human merges anyway. The reviewer gets its earlier open findings with their thread replies and gives each a status: `fixed`, `still-open`, `obsolete`, `withdrawn`, or `dismissed` (a write-access user replied with a reason). The CLI replies to each closed finding's thread with its status and resolves it; `still-open` threads stay. Human threads stay until a human resolves them. The reviewer also emits new findings, each `{severity: blocking|nit, file, line, body}`.
    - An earlier finding is an unresolved inline thread started by the reviewer App; its id is the thread id, its severity comes from the `**blocking**:`/`**nit**:` prefix the CLI writes. Findings posted in the review body (outside the diff) have no thread and are not tracked; the reviewer re-raises them.
    - The reviewer sees only thread replies from write-access users and storymill's own Apps; others are dropped (prompt-injection risk).
    - The reviewer returns `earlier: [{id, status, reason}]`. An unknown or repeated id makes the result invalid; a missing id counts as `still-open`; `dismissed` counts only if the thread has a write-access reply, else `still-open`.
-   - Request changes if any new finding or any `still-open` earlier finding is blocking. Closed threads get a reply ("Fixed: <reason>") and are resolved; `still-open` threads stay as they are, with no new comment. The CLI posts one PR review as the reviewer App. Any blocking finding means request changes; otherwise approve.
-4. **Fix.** Triggered by request changes (the bot's on the head commit, or a trusted human's after it), red CI on the head commit (fixed first), or `/storymill fix <note>` from a user with write access. The command runs even past the cap or after a stop label, which it removes; it still counts as a round. The fixer gets the open blocking findings and the change requests, or the CI logs; a command gets its note and all of these. Then the loop goes back to step 3.
-5. **Stop.** Approved -> `agent:ready-for-human`, and a human squash-merges. Round cap reached (default 3, counting every fixer run on the PR, whatever triggered it; derived from bot commits after the first, so there is no state store) -> `agent:needs-human`.
+   - Request changes if any new finding or any `still-open` earlier finding is blocking. Closed threads get a reply ("Fixed: <reason>") and are resolved; `still-open` threads stay as they are, with no new comment. Otherwise approve. The CLI posts one PR review as the reviewer App.
+4. **Fix.** Triggered by request changes on the head commit (from the bot or a user with write access), red CI on the head commit (fixed first), or `/storymill fix <note>` from a user with write access. The command runs even past the cap or after a stop label, which it removes; it still counts as a round. The fixer gets the open blocking findings and the change requests, or the CI logs; a command gets its note and all of these. Then the loop goes back to step 3.
+5. **Stop.** Closed and merged PRs are ignored. Approved -> `agent:ready-for-human`, and a human squash-merges. Round cap reached (default 3, counting every fixer run on the PR, whatever triggered it; derived from bot commits after the first, so there is no state store) -> `agent:needs-human`.
 6. Each step mirrors Project Status and posts one summary comment: role, harness/model, round, duration, cost, run link.
 
 ## Security and limits
