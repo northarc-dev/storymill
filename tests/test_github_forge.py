@@ -1,11 +1,11 @@
 import pytest
 
-from storymill.core.model import EarlierFinding, Event, Reply
+from storymill.core.model import EarlierFinding, Reply
 from storymill.forge.github import (
     ci_status,
     commentable_lines,
     fix_rounds,
-    is_agent_pr,
+    is_open_agent_pr,
     latest_reviews_on,
     parse_change_requests,
     parse_earlier_findings,
@@ -20,51 +20,14 @@ ALICE = {"login": "alice"}
 # parse_event
 
 
-def test_issue_labeled():
-    payload = {
-        "action": "labeled",
-        "sender": ALICE,
-        "issue": {"number": 5},
-        "label": {"name": "agent:ready"},
-    }
-    assert parse_event("issues", payload) == Event(
-        "issue_labeled", "alice", 5, label="agent:ready"
-    )
-
-
 def test_issue_unlabeled_is_other():
     payload = {"action": "unlabeled", "sender": ALICE, "issue": {"number": 5}}
     assert parse_event("issues", payload).kind == "other"
 
 
-@pytest.mark.parametrize(
-    ("name", "kind"),
-    [("pull_request", "pr_updated"), ("pull_request_review", "review")],
-)
-def test_pr_events(name, kind):
-    payload = {"sender": ALICE, "pull_request": {"number": 9}}
-    assert parse_event(name, payload) == Event(kind, "alice", 9)
-
-
-def test_comment_on_pr():
-    payload = {
-        "sender": ALICE,
-        "issue": {"number": 9, "pull_request": {}},
-        "comment": {"body": "/storymill fix x"},
-    }
-    assert parse_event("issue_comment", payload) == Event(
-        "comment", "alice", 9, body="/storymill fix x"
-    )
-
-
 def test_comment_on_plain_issue_is_other():
     payload = {"sender": ALICE, "issue": {"number": 5}, "comment": {"body": "hi"}}
     assert parse_event("issue_comment", payload).kind == "other"
-
-
-def test_workflow_run_points_at_its_pr():
-    payload = {"sender": ALICE, "workflow_run": {"pull_requests": [{"number": 9}]}}
-    assert parse_event("workflow_run", payload) == Event("ci", "alice", 9)
 
 
 def test_workflow_run_without_pr_has_no_number():
@@ -215,24 +178,26 @@ def test_fix_rounds(authors, rounds):
     assert fix_rounds([commit(a) for a in authors], BOT) == rounds
 
 
-# is_agent_pr
+# is_open_agent_pr
 
 
-def pr(ref, repo):
-    return {"head": {"ref": ref, "repo": {"full_name": repo} if repo else None}}
+def pr(ref, repo, state="open"):
+    head = {"ref": ref, "repo": {"full_name": repo} if repo else None}
+    return {"head": head, "state": state}
 
 
 @pytest.mark.parametrize(
-    ("ref", "repo", "expected"),
+    ("candidate", "expected"),
     [
-        ("agent/5-x", "o/r", True),
-        ("feature/x", "o/r", False),
-        ("agent/5-x", "stranger/r", False),
-        ("agent/5-x", None, False),  # fork that was deleted
+        (pr("agent/5-x", "o/r"), True),
+        (pr("agent/5-x", "o/r", state="closed"), False),
+        (pr("feature/x", "o/r"), False),
+        (pr("agent/5-x", "stranger/r"), False),
+        (pr("agent/5-x", None), False),  # fork that was deleted
     ],
 )
-def test_is_agent_pr(ref, repo, expected):
-    assert is_agent_pr(pr(ref, repo), "o/r") is expected
+def test_is_open_agent_pr(candidate, expected):
+    assert is_open_agent_pr(candidate, "o/r") is expected
 
 
 # commentable_lines

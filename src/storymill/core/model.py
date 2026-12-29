@@ -58,7 +58,7 @@ class PrState:
     write access; the forge filters them before building this."""
 
     number: int
-    is_agent: bool  # head branch is agent/*
+    is_agent: bool  # open, and its head branch is agent/*
     labels: frozenset[str]
     sender_can_write: bool
     ci: CiStatus

@@ -1,0 +1,141 @@
+{
+  "action": "labeled",
+  "issue": {
+    "active_lock_reason": null,
+    "assignee": null,
+    "assignees": [],
+    "author_association": "CONTRIBUTOR",
+    "body": "Goal: test red CI.",
+    "closed_at": null,
+    "comments": 0,
+    "created_at": "2026-12-29T10:13:45Z",
+    "id": 7355893208,
+    "issue_dependencies_summary": {
+      "blocked_by": 0,
+      "blocking": 0,
+      "total_blocked_by": 0,
+      "total_blocking": 0
+    },
+    "issue_field_values": [],
+    "labels": [
+      {
+        "archived_at": null,
+        "archived_by": null,
+        "color": "0E8A16",
+        "default": false,
+        "description": "Start the storymill loop",
+        "id": 13572769610,
+        "name": "agent:ready"
+      }
+    ],
+    "locked": false,
+    "milestone": null,
+    "number": 6,
+    "performed_via_github_app": null,
+    "pinned_comment": null,
+    "reactions": {
+      "+1": 0,
+      "-1": 0,
+      "confused": 0,
+      "eyes": 0,
+      "heart": 0,
+      "hooray": 0,
+      "laugh": 0,
+      "rocket": 0,
+      "total_count": 0
+    },
+    "state": "open",
+    "state_reason": null,
+    "status": {
+      "category": "backlog",
+      "id": 2,
+      "name": "Backlog"
+    },
+    "sub_issues_summary": {
+      "completed": 0,
+      "percent_completed": 0,
+      "total": 0
+    },
+    "title": "Add a fake file with CI",
+    "type": null,
+    "updated_at": "2026-12-29T10:13:45Z",
+    "user": {
+      "id": 1,
+      "login": "alice",
+      "site_admin": false,
+      "type": "User",
+      "user_view_type": "public"
+    }
+  },
+  "label": {
+    "archived_at": null,
+    "archived_by": null,
+    "color": "0E8A16",
+    "default": false,
+    "description": "Start the storymill loop",
+    "id": 13572769610,
+    "name": "agent:ready"
+  },
+  "organization": {
+    "description": null,
+    "id": 371504716,
+    "login": "northarc-dev"
+  },
+  "repository": {
+    "allow_forking": false,
+    "archived": false,
+    "created_at": "2026-12-21T20:53:24Z",
+    "custom_properties": {},
+    "default_branch": "main",
+    "description": null,
+    "disabled": false,
+    "fork": false,
+    "forks": 0,
+    "forks_count": 0,
+    "full_name": "northarc-dev/storymill-sandbox",
+    "has_discussions": false,
+    "has_downloads": false,
+    "has_issues": true,
+    "has_pages": false,
+    "has_projects": true,
+    "has_pull_requests": true,
+    "has_wiki": false,
+    "homepage": null,
+    "id": 1506188530,
+    "is_template": false,
+    "language": null,
+    "license": {
+      "key": "mit",
+      "name": "MIT License",
+      "spdx_id": "MIT"
+    },
+    "name": "storymill-sandbox",
+    "open_issues": 1,
+    "open_issues_count": 1,
+    "owner": {
+      "id": 371504716,
+      "login": "northarc-dev",
+      "site_admin": false,
+      "type": "Organization",
+      "user_view_type": "public"
+    },
+    "private": true,
+    "pull_request_creation_policy": "all",
+    "pushed_at": "2026-12-29T10:13:43Z",
+    "size": 3,
+    "stargazers_count": 0,
+    "topics": [],
+    "updated_at": "2026-12-21T20:53:27Z",
+    "visibility": "private",
+    "watchers": 0,
+    "watchers_count": 0,
+    "web_commit_signoff_required": false
+  },
+  "sender": {
+    "id": 1,
+    "login": "alice",
+    "site_admin": false,
+    "type": "User",
+    "user_view_type": "public"
+  }
+}

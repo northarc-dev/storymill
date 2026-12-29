@@ -198,11 +198,12 @@ def parse_earlier_findings(
     return findings
 
 
-def is_agent_pr(pr: dict, repo: str) -> bool:
+def is_open_agent_pr(pr: dict, repo: str) -> bool:
     head = pr["head"]
     # A fork could name its branch agent/*, so the repo must match too.
     same_repo = (head.get("repo") or {}).get("full_name") == repo
-    return same_repo and head["ref"].startswith("agent/")
+    is_open = pr["state"] == "open"
+    return is_open and same_repo and head["ref"].startswith("agent/")
 
 
 def fix_rounds(commits: list[dict], bot: str) -> int:
@@ -247,7 +248,7 @@ class GitHubForge:
 
     def issue_state(self, number: int, sender: str) -> IssueState:
         prs = gh_list(f"repos/{self.repo}/pulls?state=open&per_page=100")
-        agent_prs = tuple(pr["number"] for pr in prs if is_agent_pr(pr, self.repo))
+        agent_prs = tuple(pr["number"] for pr in prs if is_open_agent_pr(pr, self.repo))
         return IssueState(number, self.can_write(sender), agent_prs)
 
     def pr_state(self, number: int, sender: str) -> PrState:
@@ -257,7 +258,7 @@ class GitHubForge:
         commits = gh_list(f"repos/{self.repo}/pulls/{number}/commits?per_page=100")
         return PrState(
             number=number,
-            is_agent=is_agent_pr(pr, self.repo),
+            is_agent=is_open_agent_pr(pr, self.repo),
             labels=frozenset(label["name"] for label in pr["labels"]),
             sender_can_write=self.can_write(sender),
             ci=ci_status(self._runs(head), self.ci_workflows),
@@ -286,8 +287,8 @@ class GitHubForge:
     def agent_head(self, pr: int) -> tuple[str, str]:
         """The PR's branch and head commit."""
         data = self._api(f"pulls/{pr}")
-        if not is_agent_pr(data, self.repo):
-            raise ValueError(f"#{pr} is not an agent PR of {self.repo}")
+        if not is_open_agent_pr(data, self.repo):
+            raise ValueError(f"#{pr} is not an open agent PR of {self.repo}")
         return data["head"]["ref"], data["head"]["sha"]
 
     def change_requests(self, pr: int) -> list[str]:
