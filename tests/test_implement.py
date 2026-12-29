@@ -1,9 +1,7 @@
-import sys
-
 import pytest
 
-from storymill import agents
-from storymill.implement import branch_name, git, implement
+from storymill.git import git
+from storymill.implement import branch_name, implement
 
 
 @pytest.mark.parametrize(
@@ -29,10 +27,8 @@ def test_pushes_agent_branch_with_the_change(repo):
     assert git(remote, "branch", "--list", "main").strip()
 
 
-def test_no_changes_fails_without_pushing(repo, monkeypatch):
+def test_no_changes_fails_without_pushing(repo, scripted_agent):
     checkout, remote = repo
-    noop = "import json,os;open(os.environ['STORYMILL_OUT']+'/result.json','w').write(json.dumps({'summary':'nothing'}))"
-    monkeypatch.setitem(agents.ADAPTERS, "noop", [sys.executable, "-c", noop])
     with pytest.raises(RuntimeError):
-        implement(checkout, 7, "Add thing", "", "noop", str(remote))
+        implement(checkout, 7, "Add thing", "", scripted_agent(), str(remote))
     assert not git(remote, "branch", "--list", "agent/*").strip()

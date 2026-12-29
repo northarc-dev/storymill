@@ -32,20 +32,23 @@ def cmd_fix(args: argparse.Namespace) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="storymill")
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--repo", required=True, help="owner/name")
+    common.add_argument("--harness", default="fake")
     commands = parser.add_subparsers(dest="command", required=True)
-    p = commands.add_parser("implement", help="implement an issue and open a PR")
-    p.add_argument("--repo", required=True, help="owner/name")
+    p = commands.add_parser(
+        "implement", parents=[common], help="implement an issue and open a PR"
+    )
     p.add_argument("--issue", required=True, type=int)
-    p.add_argument("--harness", default="fake")
     p.set_defaults(func=cmd_implement)
-    p = commands.add_parser("fix", help="run one fix round on an agent PR")
-    p.add_argument("--repo", required=True, help="owner/name")
+    p = commands.add_parser(
+        "fix", parents=[common], help="run one fix round on an agent PR"
+    )
     p.add_argument("--pr", required=True, type=int)
     p.add_argument("--reason", required=True, choices=["review", "ci", "command"])
     p.add_argument("--note", default="", help="text after /storymill fix")
     p.add_argument("--bot", required=True, help="writer App login, with [bot]")
     p.add_argument("--reviewer", required=True, help="reviewer App login, with [bot]")
-    p.add_argument("--harness", default="fake")
     p.set_defaults(func=cmd_fix)
     args = parser.parse_args(argv)
     args.func(args)

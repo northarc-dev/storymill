@@ -97,30 +97,38 @@ def latest_reviews_on(reviews: list[dict], head: str) -> dict[str, str]:
 
 
 def parse_change_requests(
-    reviews: list[dict], comments: list[dict], head: str, trusted: set[str], app: str
+    reviews: list[dict],
+    comments: list[dict],
+    head: str,
+    reviewer: str,
+    can_write: Callable[[str], bool],
 ) -> list[str]:
-    """What the trusted users who still request changes on the head wrote.
-    The reviewer App's inline comments are left out: they are earlier findings."""
-    latest = latest_reviews_on(reviews, head)
+    """What `reviewer` and write-access users who still request changes on the
+    head wrote. `reviewer`'s inline comments are left out: they are earlier
+    findings."""
+    requesters = {
+        user
+        for user, state in latest_reviews_on(reviews, head).items()
+        if state == "CHANGES_REQUESTED" and (user == reviewer or can_write(user))
+    }
     requests = []
     for review in reviews:
         user = (review["user"] or {}).get("login")  # null: deleted account
         if (
-            user not in trusted
-            or latest.get(user) != "CHANGES_REQUESTED"
+            user not in requesters
             or review["state"] != "CHANGES_REQUESTED"
             or review["commit_id"] != head
         ):
             continue
         if review["body"]:
             requests.append(f"{user}: {review['body']}")
-        if user == app:
+        if user == reviewer:
             continue
-        for c in comments:
-            if c["pull_request_review_id"] == review["id"]:
-                line = c.get("line") or c.get("original_line")
-                where = f"{c['path']}:{line}" if line else c["path"]
-                requests.append(f"{user} on {where}: {c['body']}")
+        for comment in comments:
+            if comment["pull_request_review_id"] == review["id"]:
+                line = comment.get("line") or comment.get("original_line")
+                where = f"{comment['path']}:{line}" if line else comment["path"]
+                requests.append(f"{user} on {where}: {comment['body']}")
     return requests
 
 
@@ -285,36 +293,33 @@ class GitHubForge:
         head = self._api(f"pulls/{pr}")["head"]["sha"]
         reviews = self._reviews(pr)
         comments = gh_list(f"repos/{self.repo}/pulls/{pr}/comments?per_page=100")
-        trusted = {
-            user
-            for user in latest_reviews_on(reviews, head)
-            if user == self.reviewer or self.can_write(user)
-        }
-        return parse_change_requests(reviews, comments, head, trusted, self.reviewer)
+        return parse_change_requests(
+            reviews, comments, head, self.reviewer, self.can_write
+        )
 
     def failed_ci_logs(self, pr: int) -> str:
-        """The failed steps' logs of each red workflow on the head commit."""
         head = self._api(f"pulls/{pr}")["head"]["sha"]
-        logs = []
-        for name, run in latest_runs(self._runs(head), self.ci_workflows).items():
-            if run["conclusion"] not in CI_RED:
-                continue
-            try:
-                log = subprocess.run(
-                    ["gh", "run", "view", str(run["id"]), "-R", self.repo]
-                    + ["--log-failed"],
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                ).stdout
-            except subprocess.CalledProcessError as e:
-                if "log not found" not in e.stderr:  # a run without jobs has none
-                    raise
-                log = "(no logs)"
-            # shortcut: the end of the log only, so the last failed jobs win; cut
-            # per job if fixers miss the cause.
-            logs.append(f"{name}: {run['conclusion']}\n{log[-LOG_CHARS:]}")
-        return "\n\n".join(logs)
+        latest = latest_runs(self._runs(head), self.ci_workflows)
+        # shortcut: the end of the log only, so the last failed jobs win; cut
+        # per job if fixers miss the cause.
+        return "\n\n".join(
+            f"{name}: {run['conclusion']}\n{self._failed_log(run['id'])[-LOG_CHARS:]}"
+            for name, run in latest.items()
+            if run["conclusion"] in CI_RED
+        )
+
+    def _failed_log(self, run_id: int) -> str:
+        try:
+            return subprocess.run(
+                ["gh", "run", "view", str(run_id), "-R", self.repo, "--log-failed"],
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout
+        except subprocess.CalledProcessError as e:
+            if "log not found" in e.stderr:  # a run without jobs has no log
+                return "(no logs)"
+            raise
 
     def add_label(self, number: int, label: str) -> None:
         self._api(f"issues/{number}/labels", "-f", f"labels[]={label}")

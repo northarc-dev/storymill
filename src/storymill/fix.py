@@ -1,10 +1,9 @@
-import tempfile
 from pathlib import Path
 
 from storymill.agents import run_agent
 from storymill.core.model import EarlierFinding, Fix
 from storymill.forge import Forge
-from storymill.implement import git, push
+from storymill.git import git, push
 from storymill.results import FixResult
 
 
@@ -36,23 +35,17 @@ def _render(finding: EarlierFinding) -> str:
 
 
 def fix(checkout: Path, action: Fix, forge: Forge, harness: str, push_url: str) -> str:
-    """Run the fixer on the PR's branch and push one commit; return its summary.
-
-    A fix without changes pushes an empty commit: rounds are counted from
-    commits, so the failed round still counts, and CI and review run again.
-    """
+    """Run the fixer on the PR's branch and push one commit; return its summary."""
     branch = forge.agent_branch(action.pr)
-    text = build_prompt(action, forge)
+    prompt = build_prompt(action, forge)
     git(checkout, "fetch", push_url, f"refs/heads/{branch}")
     git(checkout, "switch", "-C", branch, "FETCH_HEAD")
-    with tempfile.TemporaryDirectory() as tmp:
-        prompt = Path(tmp) / "prompt.md"
-        prompt.write_text(text)
-        result = run_agent(harness, FixResult, checkout, prompt, Path(tmp) / "out")
+    result = run_agent(harness, FixResult, checkout, prompt)
     git(checkout, "add", "-A")
     message = f"Fix round ({action.reason})"
     if not git(checkout, "status", "--porcelain"):
         message += ": no changes"
+    # Rounds are counted from commits, so a round without changes needs one too.
     git(checkout, "commit", "--allow-empty", "-m", message)
     push(checkout, push_url, branch)
     return result.summary

@@ -13,6 +13,7 @@ from storymill.forge.github import (
 )
 
 BOT = "northarc-storymill[bot]"
+REVIEWER = "northarc-storymill-reviewer[bot]"
 ALICE = {"login": "alice"}
 
 
@@ -142,8 +143,6 @@ def test_reviews_by_deleted_accounts_are_ignored():
 
 # parse_change_requests
 
-APP = "northarc-storymill-reviewer[bot]"
-
 
 def request(id, user, body="", state="CHANGES_REQUESTED", commit="head"):
     return {**review(user, state, commit), "id": id, "body": body}
@@ -160,7 +159,9 @@ def inline(review_id, body, line=3):
 
 
 def requests(reviews, comments=()):
-    return parse_change_requests(reviews, list(comments), "head", {"alice", APP}, APP)
+    return parse_change_requests(
+        reviews, list(comments), "head", REVIEWER, lambda user: user == "alice"
+    )
 
 
 def test_human_request_includes_its_inline_comments():
@@ -176,8 +177,8 @@ def test_human_request_includes_its_inline_comments():
 
 
 def test_reviewer_app_gives_only_its_body():
-    found = requests([request(1, APP, "Outside the diff.")], [inline(1, "Bug.")])
-    assert found == [f"{APP}: Outside the diff."]
+    found = requests([request(1, REVIEWER, "Outside the diff.")], [inline(1, "Bug.")])
+    assert found == [f"{REVIEWER}: Outside the diff."]
 
 
 @pytest.mark.parametrize(
@@ -260,8 +261,6 @@ def test_single_line_hunk_header():
 
 
 # parse_earlier_findings
-
-REVIEWER = "northarc-storymill-reviewer[bot]"
 
 
 def said(login, body="Hm.", kind="User"):

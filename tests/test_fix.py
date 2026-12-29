@@ -1,13 +1,12 @@
 import subprocess
-import sys
 
 import pytest
 from fake_forge import FakeForge
 
-from storymill import agents
 from storymill.core.model import EarlierFinding, Fix, Reply
 from storymill.fix import build_prompt, fix
-from storymill.implement import git, implement
+from storymill.git import git
+from storymill.implement import implement
 
 BRANCH = "agent/7-add-thing"
 
@@ -26,51 +25,46 @@ def subjects(remote):
     return git(remote, "log", "--format=%s", f"main..{BRANCH}").splitlines()
 
 
-def test_pushes_one_commit_on_top_of_the_pr(pr):
+def run_fix(pr, harness="fake", branch=BRANCH, reason="ci"):
     checkout, remote = pr
-    forge = FakeForge(branches={9: BRANCH})
-    assert fix(checkout, Fix(9, "review"), forge, "fake", str(remote))
+    forge = FakeForge(branches={9: branch})
+    return fix(checkout, Fix(9, reason), forge, harness, str(remote))
+
+
+def test_pushes_one_commit_on_top_of_the_pr(pr):
+    _, remote = pr
+    assert run_fix(pr, reason="review")
     assert subjects(remote) == ["Fix round (review)", "Add thing (#7)"]
     assert git(remote, "show", f"{BRANCH}:storymill-fake.txt") == "implement\nfix\n"
 
 
-def test_fix_without_changes_still_adds_a_commit(pr, monkeypatch):
-    checkout, remote = pr
-    noop = "import os;open(os.environ['STORYMILL_OUT']+'/result.json','w').write('{\"summary\":\"Stuck.\"}')"
-    monkeypatch.setitem(agents.ADAPTERS, "noop", [sys.executable, "-c", noop])
-    forge = FakeForge(branches={9: BRANCH})
-    assert fix(checkout, Fix(9, "ci"), forge, "noop", str(remote)) == "Stuck."
+def test_fix_without_changes_still_adds_a_commit(pr, scripted_agent):
+    _, remote = pr
+    run_fix(pr, scripted_agent())
     assert subjects(remote) == ["Fix round (ci): no changes", "Add thing (#7)"]
     assert not git(remote, "diff", f"{BRANCH}~", BRANCH)
 
 
 def test_never_pushes_outside_agent_branches(pr):
-    checkout, remote = pr
+    _, remote = pr
     before = git(remote, "rev-parse", "main")
     with pytest.raises(ValueError):
-        fix(
-            checkout, Fix(9, "ci"), FakeForge(branches={9: "main"}), "fake", str(remote)
-        )
+        run_fix(pr, branch="main")
     assert git(remote, "rev-parse", "main") == before
 
 
-def test_does_not_overwrite_a_push_made_during_the_fix(pr, monkeypatch):
-    checkout, remote = pr
-    # The agent run stands in for the time in which a human pushes.
-    human = (
-        "import os,subprocess as s;"
-        f"s.run(['git','-C',{str(remote)!r},'update-ref','refs/heads/{BRANCH}','main'],check=True);"
-        "open('x','w').close();"
-        "open(os.environ['STORYMILL_OUT']+'/result.json','w').write('{\"summary\":\"Done.\"}')"
+def test_does_not_overwrite_a_push_made_during_the_fix(pr, scripted_agent):
+    _, remote = pr
+    push_as_human = (
+        "import subprocess\n"
+        "def git(*args): subprocess.run(['git', *args], check=True)\n"
+        "git('commit', '--allow-empty', '-m', 'Human')\n"
+        f"git('push', {str(remote)!r}, 'HEAD:{BRANCH}')\n"
+        "git('reset', '--hard', 'HEAD~')\n"
     )
-    monkeypatch.setitem(agents.ADAPTERS, "race", [sys.executable, "-c", human])
-    git(checkout, "commit", "-q", "--allow-empty", "-m", "Human")
-    git(checkout, "push", "-q", str(remote), "HEAD:main")
     with pytest.raises(subprocess.CalledProcessError):
-        fix(
-            checkout, Fix(9, "ci"), FakeForge(branches={9: BRANCH}), "race", str(remote)
-        )
-    assert subjects(remote) == []
+        run_fix(pr, scripted_agent(push_as_human))
+    assert subjects(remote) == ["Human", "Add thing (#7)"]
 
 
 FORGE = FakeForge(
