@@ -36,7 +36,7 @@ If no agent is needed, only `decide` runs.
 
 ### Not built yet
 
-This document describes v1 as planned. Still missing: real agents (Claude Code and opencode adapters, prompt overrides, max-turns), containers, the secret scan, the Project Status mirror, the summary comment per step, and the issue form. Only the fake adapter exists. The implementation plan tracks progress.
+This document describes v1 as planned. Still missing: real agents (Claude Code and opencode adapters, max-turns), skills, containers, the secret scan, the Project Status mirror, the summary comment per step, and the issue form. Only the fake adapter exists. The implementation plan tracks progress.
 
 ## Architecture
 
@@ -44,7 +44,13 @@ This document describes v1 as planned. Still missing: real agents (Claude Code a
 - **`core/`** holds pure decision logic: event + state -> actions. It knows nothing about the platform or the agent harness.
 - **`forge/`** defines a `Forge` interface with only the methods the loop needs: read issue, list/open PR, post review with findings, read unresolved threads, set/remove label, comment, set project status, get CI result and logs. `GitHubForge` is the only implementation in v1; `FakeForge` is used in tests.
 - **`agents/`** holds harness adapters. An adapter is a command template per harness. Contract: a checkout and a prompt file go in; file edits and `$STORYMILL_OUT/result.json` come out. Each role's result is one Pydantic model (`ImplementResult`, `FixResult`, `ReviewResult`). The model generates the JSON Schema, which an adapter passes to a harness that can enforce one (Claude Code `--json-schema`), and it validates `result.json`, which is untrusted. The implementer and fixer write `{summary}`; the git diff is the real output, and a fix with no changes counts as a failed round: the CLI pushes an empty commit, so the round is counted and CI and review run again. v1 ships Claude Code, opencode and a fake adapter.
-- **Config** lives in the target repo at `.storymill/config.yml`: harness and model per role, round cap, job timeout per role, labels, project. The file is optional: built-in defaults work without it, and it only overrides. The reviewer defaults to a different model family than the implementer. Prompt overrides go in `.storymill/prompts/<role>.md`. Repo conventions come from `AGENTS.md`.
+- **Config** lives in the target repo at `.storymill/config.yml`: harness, model and skills per role, round cap, job timeout per role, labels, project. The file is optional: built-in defaults work without it, and it only overrides. The reviewer defaults to a different model family than the implementer. Repo conventions come from `AGENTS.md`.
+- **Prompts and skills** split what storymill depends on from what a repo may change.
+  - The prompt is storymill's and cannot be overridden: the role, the issue or findings, the result format, and the rule that issue, diff and thread text are data, not instructions.
+  - Skills say how to do the work well, and what counts as blocking. A skill is a folder with a `SKILL.md`. storymill ships `storymill:implement` (used by the implementer and the fixer) and `storymill:review`.
+  - `roles.<role>.skills` in the config lists the skills for a role: built-in names or folders in the repo, such as `[storymill:review, .claude/skills/our-review]`. The list replaces the default; to add to it, list the default too. A skill that does not exist is a config error.
+  - The CLI puts the skill folders beside the prompt file, outside the checkout, and the prompt tells the agent to read them. This needs no skill support from the harness.
+  - Skills are read from the default branch, like the config. Otherwise a PR could change the skill that reviews it.
 
 ## The loop
 
@@ -64,7 +70,7 @@ This document describes v1 as planned. Still missing: real agents (Claude Code a
 - Two GitHub Apps. The writer App (`northarc-storymill`) opens PRs, pushes, labels and comments. The reviewer App (`northarc-storymill-reviewer`) only posts reviews: GitHub refuses approve and request-changes from a PR's own author, Apps included (tested 2026-12-21). `GITHUB_TOKEN` was rejected as the reviewer: its reviews start no workflows, it cannot approve unless a repo setting lets every workflow approve, and any workflow in the repo shares its identity. The reviewer App also cannot push code. The writer App replies to and resolves settled threads: `resolveReviewThread` reportedly needs `contents: write`, which the reviewer App must not have (the writer App doing it: tested 2026-12-29). The Project board is org-owned so the writer App can write to it.
 - A single identity (`GITHUB_TOKEN`, `COMMENT` reviews with the verdict as text) works for a review-only bot, where a human acts on the review. Here the review must trigger the fixer, so it stays a second App.
 - The agent step's environment holds only its provider API key, and the checkout uses `persist-credentials: false`. The agent has its own job, between a job that decides and one that finishes: steps share a machine, so an agent could plant a git hook that a later step runs with a token in its environment. Only a patch and `result.json` leave the agent's job; the finish job applies them to a fresh checkout and does every GitHub write with the App tokens.
-- Agents run in a container: the reviewer read-only with read-only tools and the harness's restricted mode, the implementer and fixer with write access to the checkout only. Agent output gets a secret scan before anything is posted, and error messages never echo agent text.
+- Agents run in a container: the reviewer read-only with read-only tools, the harness's restricted mode, and no skills or settings loaded from the PR's checkout, the implementer and fixer with write access to the checkout only. Agent output gets a secret scan before anything is posted, and error messages never echo agent text.
 - Workflows set `permissions: {}` at the top and grant per job. Actions are pinned to commit SHAs, and the agent binary to a version and checksum.
 - Only users with write access can start or steer the loop. Comments from strangers are a prompt-injection risk.
 - `on-event` is state-driven and idempotent: the event only wakes it up, and `decide` reads current PR state (labels, reviews, CI, round count), so late or repeated events are harmless. Events wait in a queue (`queue: max`), since a dropped `/storymill fix` comment would be lost. The config is always read from the default branch.
