@@ -214,7 +214,7 @@ class GitHubForge:
     def __init__(
         self,
         repo: str,
-        bot: str,
+        bot: str = "",
         reviewer: str = "",
         ci_workflows: tuple[str, ...] = (),
     ):
@@ -283,11 +283,12 @@ class GitHubForge:
         )
         return pr["html_url"]
 
-    def agent_branch(self, pr: int) -> str:
+    def agent_head(self, pr: int) -> tuple[str, str]:
+        """The PR's branch and head commit."""
         data = self._api(f"pulls/{pr}")
         if not is_agent_pr(data, self.repo):
             raise ValueError(f"#{pr} is not an agent PR of {self.repo}")
-        return data["head"]["ref"]
+        return data["head"]["ref"], data["head"]["sha"]
 
     def change_requests(self, pr: int) -> list[str]:
         head = self._api(f"pulls/{pr}")["head"]["sha"]

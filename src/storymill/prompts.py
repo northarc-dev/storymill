@@ -1,13 +1,22 @@
-from pathlib import Path
-
-from storymill.agents import run_agent
 from storymill.core.model import EarlierFinding, Fix
 from storymill.forge import Forge
-from storymill.git import git, push
-from storymill.results import FixResult
 
 
-def build_prompt(action: Fix, forge: Forge) -> str:
+def implement_prompt(issue: int, title: str, body: str) -> str:
+    return f"Implement issue #{issue}: {title}\n\n{body}\n"
+
+
+def review_prompt(
+    pr: int, title: str, body: str, earlier: tuple[EarlierFinding, ...]
+) -> str:
+    prompt = f"Review pull request #{pr}: {title}\n\n{body}\n"
+    if earlier:
+        findings = "\n".join(_render(f) for f in earlier)
+        prompt += f"\nYour earlier findings that are still open:\n{findings}\n"
+    return prompt
+
+
+def fix_prompt(action: Fix, forge: Forge) -> str:
     """What the fixer needs for this trigger. A command gets everything open,
     since it may follow a stop for red CI as well as for a review."""
     parts = [f"Fix pull request #{action.pr}."]
@@ -31,21 +40,5 @@ def build_prompt(action: Fix, forge: Forge) -> str:
 def _render(finding: EarlierFinding) -> str:
     where = f"{finding.file}:{finding.line}" if finding.line else finding.file
     replies = [f"  - {r.author} replied: {r.body}" for r in finding.replies]
-    return "\n".join([f"- {where}: {finding.body}", *replies])
-
-
-def fix(checkout: Path, action: Fix, forge: Forge, harness: str, push_url: str) -> str:
-    """Run the fixer on the PR's branch and push one commit; return its summary."""
-    branch = forge.agent_branch(action.pr)
-    prompt = build_prompt(action, forge)
-    git(checkout, "fetch", push_url, f"refs/heads/{branch}")
-    git(checkout, "switch", "-C", branch, "FETCH_HEAD")
-    result = run_agent(harness, FixResult, checkout, prompt)
-    git(checkout, "add", "-A")
-    message = f"Fix round ({action.reason})"
-    if not git(checkout, "status", "--porcelain"):
-        message += ": no changes"
-    # Rounds are counted from commits, so a round without changes needs one too.
-    git(checkout, "commit", "--allow-empty", "-m", message)
-    push(checkout, push_url, branch)
-    return result.summary
+    heading = f"- [{finding.id}] {finding.severity}, {where}: {finding.body}"
+    return "\n".join([heading, *replies])

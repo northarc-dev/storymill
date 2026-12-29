@@ -7,26 +7,31 @@ import sys
 import tempfile
 from pathlib import Path
 
-from storymill.results import RoleResult
+from storymill.git import git
+from storymill.task import Task
 
 ADAPTERS = {
     "fake": [sys.executable, "-m", "storymill.agents.fake"],
 }
+RESULT = "result.json"
+PATCH = "changes.patch"
 
 
-def run_agent[R: RoleResult](
-    harness: str, result_type: type[R], checkout: Path, prompt: str
-) -> R:
+def run_agent(task: Task, checkout: Path, out: Path) -> None:
+    """Leave the agent's result and a patch of its edits in `out`."""
+    out = out.resolve()
+    out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
-        prompt_file = Path(tmp) / "prompt.md"
-        prompt_file.write_text(prompt)
-        out = Path(tmp) / "out"
-        out.mkdir()
+        prompt = Path(tmp) / "prompt.md"
+        prompt.write_text(task.prompt)
         env = {
             **os.environ,
-            "STORYMILL_ROLE": result_type.role,
-            "STORYMILL_PROMPT": str(prompt_file),
+            "STORYMILL_ROLE": task.role,
+            "STORYMILL_PROMPT": str(prompt),
             "STORYMILL_OUT": str(out),
         }
-        subprocess.run(ADAPTERS[harness], cwd=checkout, env=env, check=True)
-        return result_type.model_validate_json((out / "result.json").read_bytes())
+        subprocess.run(ADAPTERS[task.harness], cwd=checkout, env=env, check=True)
+    git(checkout, "add", "-A")
+    # Against the start commit, so commits made by the agent are included. git
+    # writes the file itself: decoding the diff would corrupt non-UTF-8 files.
+    git(checkout, "diff", "--cached", "--binary", f"--output={out / PATCH}", task.sha)

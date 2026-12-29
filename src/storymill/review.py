@@ -1,5 +1,7 @@
 """Turn the reviewer's result into one PR review and settle its earlier findings."""
 
+from collections.abc import Sequence
+
 from storymill.core.model import EarlierFinding
 from storymill.forge import Forge
 from storymill.results import EarlierStatus, Finding, ReviewResult
@@ -10,7 +12,7 @@ class InvalidReview(ValueError):
 
 
 def settle_earlier(
-    earlier: list[EarlierFinding], statuses: list[EarlierStatus]
+    earlier: Sequence[EarlierFinding], statuses: list[EarlierStatus]
 ) -> tuple[dict[str, str], list[EarlierFinding]]:
     """Return (thread id -> closing reply, findings that are still open)."""
     by_id = {s.id: s for s in statuses}
@@ -60,7 +62,7 @@ def build_review(
 
 
 def close_settled(
-    forge: Forge, result: ReviewResult, earlier: list[EarlierFinding]
+    forge: Forge, result: ReviewResult, earlier: Sequence[EarlierFinding]
 ) -> None:
     """Close the settled threads. Run it before post_review and with the writer
     App's token: GitHub lets only tokens that can push resolve threads."""
@@ -74,7 +76,7 @@ def post_review(
     pr: int,
     commit: str,
     result: ReviewResult,
-    earlier: list[EarlierFinding],
+    earlier: Sequence[EarlierFinding],
 ) -> str:
     """Post the review with the reviewer App's token. `earlier` is what the
     reviewer was given. Returns the event."""
