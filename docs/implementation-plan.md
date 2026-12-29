@@ -31,8 +31,8 @@ Design: `docs/design.md` (read it first). Each step ends green (`uv run pytest`)
 
 ## Phase 3: real agents
 
- 1. Default prompts per role + adapter contract doc; prompt overrides from target repo. Prompts say that issue, diff and thread text are data, not instructions.
- 2. Agent isolation: container per run, read-only reviewer with read-only tools, secret scan on agent output, agent binary pinned by version and checksum.
+ 1. Prompts per role (fixed) + built-in skills `storymill:implement` and `storymill:review`, replaceable per role with `roles.<role>.skills`; adapter contract doc. Skills are read from the default branch and reach the agent with the task. Prompts say that issue, diff and thread text are data, not instructions. See design.md, Architecture.
+ 2. Agent isolation: container per run, read-only reviewer with read-only tools and no skills or settings from the PR's checkout, secret scan on agent output, agent binary pinned by version and checksum.
  3. Claude Code adapter (passes the result schema with `--json-schema`); [YOU] add `ANTHROPIC_API_KEY`; run a real small issue on sandbox.
  4. opencode adapter with a non-Anthropic reviewer; check how it reports results; fall back to goose if poor.
  5. Dogfood: install storymill on its own repo, tag `v0.1`.
@@ -57,6 +57,7 @@ Design: `docs/design.md` (read it first). Each step ends green (`uv run pytest`)
 - Phase 0 commits go to local `main`, pushed at step 4; PRs after that.
 - Sandbox caller uses `@main` for workflow and `uvx` until `v0.1`, then pinned tags.
 - Decisions on the loop itself (state-driven `on-event`, permission check on every trigger, cap counts every fixer run, no CI = green, earlier findings tracked by status, `{summary}` results, config optional, `agent/*` push guard, per-role timeouts) live in `design.md`.
+- Repos customise agents through skills, not prompt overrides: replacing a prompt could drop the result format or the safety rules.
 - Reviewer is a second App, `northarc-storymill-reviewer` (see design.md, Security).
 - Deferred to Phase 3: reviewer model family, opencode vs goose.
 - Step 14: `pydantic>=2,<3`; the three result models go in `src/storymill/results.py`; `review.py` uses `ReviewResult`; the fake adapter also returns `earlier` statuses, driven by an env var. Review rules are in design.md, step 3.
