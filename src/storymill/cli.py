@@ -42,10 +42,12 @@ def cmd_on_event(args: argparse.Namespace) -> None:
 
 def cmd_run_agent(args: argparse.Namespace) -> None:
     run_agent(read_task(args.task), args.task / SKILLS, Path.cwd(), args.out)
+    # Here and not in finish: the output leaves this job as a workflow artifact,
+    # which anyone can download from a public repo.
+    scan((args.out / RESULT).read_bytes(), (args.out / PATCH).read_bytes())
 
 
 def cmd_finish(args: argparse.Namespace) -> None:
-    scan((args.out / RESULT).read_bytes(), (args.out / PATCH).read_bytes())
     token = os.environ["GH_TOKEN"]
     push_url = f"https://x-access-token:{token}@github.com/{args.repo}.git"
     forge = GitHubForge(args.repo)

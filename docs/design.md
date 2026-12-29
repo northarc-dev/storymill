@@ -29,8 +29,8 @@ Every run has up to three jobs, each on its own machine:
 | Job | Does | Has App tokens |
 |---|---|---|
 | `decide` | Reads the event and state. Sets labels and comments, or writes a task (`task.json`: role, commit, prompt; plus the skills). | Yes |
-| `agent` | Runs the agent in a container on a checkout of that commit. Leaves `result.json` and a patch. | No |
-| `finish` | Scans the output for secrets and validates it. Pushes the patch and opens the PR, or closes settled threads and posts the review. | Yes |
+| `agent` | Runs the agent in a container on a checkout of that commit. Scans what it leaves: `result.json` and a patch. | No |
+| `finish` | Validates the result. Pushes the patch and opens the PR, or closes settled threads and posts the review. | Yes |
 
 If no agent is needed, only `decide` runs.
 
@@ -74,7 +74,7 @@ This document describes v1 as planned. Still missing: real agents (Claude Code a
   - The checkout is read-only for the reviewer. Its adapter must also give it read-only tools and load no skills or settings from the PR's checkout.
   - The patch is made with a copy of `.git` from before the run, since the agent can change git's config and git runs commands named there.
   - The image is `node:24-trixie`, pinned by digest: it has git, Python, Node and a C compiler. A project that needs other tools must let the agent install them without root.
-- Before anything is pushed or posted, gitleaks scans the result and every line the patch adds. A hit fails the run and names only the rule. It catches accidents, not an agent that hides a secret on purpose, and it does not look inside binary files.
+- Before the agent's output leaves its job, gitleaks scans the result and every line the patch adds. A hit fails the run and names only the rule. The job must do this itself: the output travels as a workflow artifact, which anyone can download from a public repo. It catches accidents, not an agent that hides a secret on purpose, and it does not look inside binary files.
 - Error messages never echo agent text.
 - Workflows set `permissions: {}` at the top and grant per job. Actions are pinned to commit SHAs, container images to digests, and agent binaries to a version and checksum.
 - Only users with write access can start or steer the loop. Comments from strangers are a prompt-injection risk.

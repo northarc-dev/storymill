@@ -28,6 +28,7 @@ storymill treats all of it as untrusted: it scans it for secrets, validates the 
 ## What the adapter must ensure
 
 - The agent never waits for input: nobody is there to answer.
+- What the script prints ends up in the workflow log, which is public in a public repo and is not scanned. Print progress, not the agent's text.
 - The agent's binary is pinned to a version and checksum.
 - For `review`, the agent has read-only tools and loads no skills, settings or instructions from the checkout. The checkout is the PR under review, so its author could otherwise steer the reviewer.
 - It lists no secret other than the provider's API key.
