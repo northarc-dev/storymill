@@ -20,7 +20,7 @@ def review(remote, checkout, tmp_path):
             harness="fake",
             prompt="Review it.",
         )
-        run_agent(task, checkout(task.sha), tmp_path / "out")
+        run_agent(task, [], checkout(task.sha), tmp_path / "out")
         result = (tmp_path / "out" / RESULT).read_bytes()
         return ReviewResult.model_validate_json(result)
 

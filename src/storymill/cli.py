@@ -10,11 +10,16 @@ from storymill.git import git
 from storymill.on_event import on_event
 from storymill.results import ReviewResult
 from storymill.review import post_review
+from storymill.skills import copy_skills
 from storymill.task import Task
 
+# In the task folder:
+TASK = "task.json"
+SKILLS = "skills"
 
-def read_task(path: Path) -> Task:
-    return Task.model_validate_json(path.read_bytes())
+
+def read_task(folder: Path) -> Task:
+    return Task.model_validate_json((folder / TASK).read_bytes())
 
 
 def cmd_on_event(args: argparse.Namespace) -> None:
@@ -24,14 +29,20 @@ def cmd_on_event(args: argparse.Namespace) -> None:
     base = git(checkout, "rev-parse", "HEAD").strip()
     task = on_event(forge.read_event(), forge, config, base)
     if task:
-        args.task.write_text(task.model_dump_json())
+        role = config.roles[task.role]
+        skills = args.task / SKILLS
+        skills.mkdir(parents=True)
+        copy_skills(role.skills, checkout, skills)
+        (args.task / TASK).write_text(task.model_dump_json())
         print(f"role={task.role}")
         print(f"sha={task.sha}")
-        print(f"timeout={config.roles[task.role].timeout_minutes}")
+        print(f"timeout={role.timeout_minutes}")
 
 
 def cmd_run_agent(args: argparse.Namespace) -> None:
-    run_agent(read_task(args.task), Path.cwd(), args.out)
+    # glob, not iterdir: the handover between jobs drops an empty folder.
+    skills = sorted((args.task / SKILLS).glob("*"))
+    run_agent(read_task(args.task), skills, Path.cwd(), args.out)
 
 
 def cmd_finish(args: argparse.Namespace) -> None:
@@ -51,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     repo = argparse.ArgumentParser(add_help=False)
     repo.add_argument("--repo", required=True, help="owner/name")
     task = argparse.ArgumentParser(add_help=False)
-    task.add_argument("--task", required=True, type=Path, help="task file")
+    task.add_argument("--task", required=True, type=Path, help="task folder")
     out = argparse.ArgumentParser(add_help=False)
     out.add_argument("--out", required=True, type=Path, help="agent output folder")
 

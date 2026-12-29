@@ -45,6 +45,7 @@ def test_unreviewed_pr_starts_the_reviewer_on_its_head():
     assert task and (task.role, task.number, task.sha) == ("review", 9, "headsha")
     assert task.earlier == (finding,)
     assert "Naming." in task.prompt
+    assert "Issue 5" in task.prompt and "basesha" in task.prompt
 
 
 def test_requested_changes_start_the_fixer_on_its_head():
@@ -52,7 +53,13 @@ def test_requested_changes_start_the_fixer_on_its_head():
     forge = FakeForge(prs={9: state}, heads={9: HEAD}, requests=["bob: Split."])
     task = on_event(WAKE, forge, Config(), "basesha")
     assert task and (task.role, task.branch, task.sha) == ("fix", *HEAD)
-    assert "Split." in task.prompt
+    assert "Split." in task.prompt and "Issue 5" in task.prompt
+
+
+def test_agent_branch_without_an_issue_number_still_works():
+    forge = FakeForge(prs={9: PR}, heads={9: ("agent/by-hand", "headsha")})
+    task = on_event(WAKE, forge, Config(), "basesha")
+    assert task and task.role == "review"
 
 
 def test_approved_pr_is_labeled_without_an_agent():

@@ -47,8 +47,10 @@ project: Roadmap
     assert config.ci_workflows == ("ci", "lint")
     assert config.labels.ready == "go"
     assert config.labels.needs_human == "agent:needs-human"
-    assert config.roles["review"] == Role(model="some-model", timeout_minutes=10)
-    assert config.roles["implement"] == Role()
+    assert config.roles["review"] == Role(
+        model="some-model", timeout_minutes=10, skills=("storymill:review",)
+    )
+    assert config.roles["implement"] == Config().roles["implement"]
     assert config.project == "Roadmap"
 
 
@@ -69,6 +71,8 @@ project: Roadmap
         {"roles": {"review": {"timeout_minutes": 0}}},
         {"roles": {"review": {"timeout_minutes": 999}}},
         {"roles": {"review": {"temperature": 1}}},
+        {"roles": {"review": {"skills": "storymill:review"}}},
+        {"roles": {"review": {"skills": [""]}}},
         {"project": 5},
     ],
 )
@@ -80,4 +84,20 @@ def test_invalid_config_is_rejected(data):
 def test_broken_yaml_names_the_file(tmp_path):
     write(tmp_path, "round_cap: [")
     with pytest.raises(ConfigError, match="config.yml"):
+        load_config(tmp_path)
+
+
+def test_repo_skills_replace_the_default(tmp_path):
+    skill = tmp_path / ".claude" / "skills" / "ours"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("Our way.")
+    write(tmp_path, "roles: {review: {skills: [.claude/skills/ours]}}")
+    config = load_config(tmp_path)
+    assert config.roles["review"].skills == (".claude/skills/ours",)
+    assert config.roles["fix"].skills == ("storymill:implement",)
+
+
+def test_missing_skill_names_the_role_and_the_skill(tmp_path):
+    write(tmp_path, "roles: {review: {skills: [skills/typo]}}")
+    with pytest.raises(ConfigError, match="roles.review.skills.*skills/typo"):
         load_config(tmp_path)

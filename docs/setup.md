@@ -109,13 +109,29 @@ labels:
   ready_for_human: agent:ready-for-human
   needs_human: agent:needs-human
 roles: # implement, review and fix take the same keys
-  implement:
+  review:
     harness: fake # the only one so far
     timeout_minutes: 30
+    skills: [storymill:review] # implement and fix use storymill:implement
 ```
 
 - List only workflows that run on every push to a PR. storymill waits for all of them, so one that is skipped by a path filter blocks the review.
 - Without `ci.workflows`, storymill does not look at CI and reviews right after each push.
+
+#### Use your own skills
+
+A skill is a folder with a `SKILL.md` that tells an agent how to work: what to check in a review, what counts as blocking, how your tests are written. storymill's own are in [`src/storymill/skills`](../src/storymill/skills). List the ones a role should use, by path from the root of your repo:
+
+```yaml
+roles:
+  review:
+    skills: [storymill:review, .claude/skills/our-review]
+```
+
+- Your list replaces the default. Keep `storymill:review` in it, as above, to add to the default instead.
+- Later changes to a skill count once they are on the default branch.
+- A path without a `SKILL.md` stops every run with an error, so a typo cannot go unnoticed.
+- Scripts in a skill lose their executable bit; call them through their interpreter, such as `bash check.sh`.
 
 ### 6. Try it
 
