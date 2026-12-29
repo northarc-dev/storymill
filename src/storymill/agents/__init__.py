@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 from storymill.git import git
+from storymill.prompts import agent_prompt
 from storymill.task import Task
 
 ADAPTERS = {
@@ -17,13 +18,13 @@ RESULT = "result.json"
 PATCH = "changes.patch"
 
 
-def run_agent(task: Task, checkout: Path, out: Path) -> None:
+def run_agent(task: Task, skills: list[Path], checkout: Path, out: Path) -> None:
     """Leave the agent's result and a patch of its edits in `out`."""
     out = out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         prompt = Path(tmp) / "prompt.md"
-        prompt.write_text(task.prompt)
+        prompt.write_text(agent_prompt(task, [skill.resolve() for skill in skills]))
         env = {
             **os.environ,
             "STORYMILL_ROLE": task.role,

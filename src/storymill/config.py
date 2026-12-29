@@ -6,7 +6,8 @@ from pathlib import Path
 import yaml
 
 from storymill.agents import ADAPTERS
-from storymill.core.model import ROLES, Config, Labels, Role
+from storymill.core.model import Config, Labels, Role
+from storymill.skills import SkillNotFound, find_skill
 
 CONFIG_PATH = Path(".storymill/config.yml")
 
@@ -23,7 +24,14 @@ def load_config(repo_root: Path) -> Config:
         data = yaml.safe_load(path.read_text()) or {}
     except yaml.YAMLError as e:
         raise ConfigError(f"{CONFIG_PATH}: {e}") from e
-    return parse_config(data)
+    config = parse_config(data)
+    for name, role in config.roles.items():
+        for skill in role.skills:
+            try:
+                find_skill(skill, repo_root)
+            except SkillNotFound as e:
+                raise ConfigError(f"roles.{name}.skills: {e}") from e
+    return config
 
 
 def parse_config(data: dict) -> Config:
@@ -50,10 +58,10 @@ def parse_config(data: dict) -> Config:
     if "roles" in data:
         roles = data["roles"]
         _expect(roles, dict, "roles")
-        _known(roles, set(ROLES), "roles")
+        _known(roles, set(config.roles), "roles")
         merged = dict(config.roles)
         for name, role in roles.items():
-            merged[name] = _role(role, f"roles.{name}")
+            merged[name] = _role(role, merged[name], f"roles.{name}")
         config = replace(config, roles=merged)
     if "project" in data:
         if not isinstance(data["project"], str):
@@ -62,20 +70,24 @@ def parse_config(data: dict) -> Config:
     return config
 
 
-def _role(data, where: str) -> Role:
+def _role(data, default: Role, where: str) -> Role:
     _expect(data, dict, where)
-    _known(data, {"harness", "model", "timeout_minutes"}, where)
-    timeout = data.get("timeout_minutes", Role.timeout_minutes)
+    _known(data, {"harness", "model", "timeout_minutes", "skills"}, where)
+    timeout = data.get("timeout_minutes", default.timeout_minutes)
     if type(timeout) is not int or not 1 <= timeout <= 360:
         raise ConfigError(f"{where}.timeout_minutes must be 1 to 360")
-    role = _strings(
-        {k: v for k, v in data.items() if k != "timeout_minutes"}, Role(), where
-    )
+    skills = data.get("skills", list(default.skills))
+    if not isinstance(skills, list) or not all(
+        isinstance(s, str) and s for s in skills
+    ):
+        raise ConfigError(f"{where}.skills must be a list of skills")
+    strings = {k: v for k, v in data.items() if k in ("harness", "model")}
+    role = _strings(strings, default, where)
     if role.harness not in ADAPTERS:
         raise ConfigError(
             f"{where}.harness must be one of {', '.join(sorted(ADAPTERS))}"
         )
-    return replace(role, timeout_minutes=timeout)
+    return replace(role, timeout_minutes=timeout, skills=tuple(skills))
 
 
 def _strings(data, default, where: str):

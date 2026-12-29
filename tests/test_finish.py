@@ -32,7 +32,7 @@ def run(remote, checkout, tmp_path):
             earlier=earlier,
         )
         out = tmp_path / "out"
-        run_agent(task, checkout(task.sha), out)
+        run_agent(task, [], checkout(task.sha), out)
         forge = FakeForge()
         finish(task, out, checkout(task.sha), forge, str(remote))
         return forge

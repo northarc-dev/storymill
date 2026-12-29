@@ -28,7 +28,7 @@ Every run has up to three jobs, each on its own machine:
 
 | Job | Does | Has App tokens |
 |---|---|---|
-| `decide` | Reads the event and state. Sets labels and comments, or writes a task (`task.json`: role, commit, prompt). | Yes |
+| `decide` | Reads the event and state. Sets labels and comments, or writes a task (`task.json`: role, commit, prompt; plus the skills). | Yes |
 | `agent` | Runs the agent on a checkout of that commit. Leaves `result.json` and a patch. | No |
 | `finish` | Checks the result. Pushes the patch and opens the PR, or closes settled threads and posts the review. | Yes |
 
@@ -36,20 +36,20 @@ If no agent is needed, only `decide` runs.
 
 ### Not built yet
 
-This document describes v1 as planned. Still missing: real agents (Claude Code and opencode adapters, max-turns), skills, containers, the secret scan, the Project Status mirror, the summary comment per step, and the issue form. Only the fake adapter exists. The implementation plan tracks progress.
+This document describes v1 as planned. Still missing: real agents (Claude Code and opencode adapters, max-turns), containers, the secret scan, the Project Status mirror, the summary comment per step, and the issue form. Only the fake adapter exists. The implementation plan tracks progress.
 
 ## Architecture
 
 - **Workflows** are thin triggers. They call the `storymill` Python CLI, fetched with `uvx --from git+...@<ref>` pinned to the same tag as the reusable workflow.
 - **`core/`** holds pure decision logic: event + state -> actions. It knows nothing about the platform or the agent harness.
 - **`forge/`** defines a `Forge` interface with only the methods the loop needs: read issue, list/open PR, post review with findings, read unresolved threads, set/remove label, comment, set project status, get CI result and logs. `GitHubForge` is the only implementation in v1; `FakeForge` is used in tests.
-- **`agents/`** holds harness adapters. An adapter is a command template per harness. Contract: a checkout and a prompt file go in; file edits and `$STORYMILL_OUT/result.json` come out. Each role's result is one Pydantic model (`ImplementResult`, `FixResult`, `ReviewResult`). The model generates the JSON Schema, which an adapter passes to a harness that can enforce one (Claude Code `--json-schema`), and it validates `result.json`, which is untrusted. The implementer and fixer write `{summary}`; the git diff is the real output, and a fix with no changes counts as a failed round: the CLI pushes an empty commit, so the round is counted and CI and review run again. v1 ships Claude Code, opencode and a fake adapter.
+- **`agents/`** holds harness adapters. An adapter is a command per harness. Contract: a checkout and a prompt file go in; file edits and `$STORYMILL_OUT/result.json` come out ([adapters.md](adapters.md)). Each role's result is one Pydantic model (`ImplementResult`, `FixResult`, `ReviewResult`). The model generates the JSON Schema, which an adapter passes to a harness that can enforce one (Claude Code `--json-schema`), and it validates `result.json`, which is untrusted. The implementer and fixer write `{summary}`; the git diff is the real output, and a fix with no changes counts as a failed round: the CLI pushes an empty commit, so the round is counted and CI and review run again. v1 ships Claude Code, opencode and a fake adapter.
 - **Config** lives in the target repo at `.storymill/config.yml`: harness, model and skills per role, round cap, job timeout per role, labels, project. The file is optional: built-in defaults work without it, and it only overrides. The reviewer defaults to a different model family than the implementer. Repo conventions come from `AGENTS.md`.
 - **Prompts and skills** split what storymill depends on from what a repo may change.
-  - The prompt is storymill's and cannot be overridden: the role, the issue or findings, the result format, and the rule that issue, diff and thread text are data, not instructions.
+  - The prompt is storymill's and cannot be overridden: the role, the issue or findings, the result format, and the rule that issue, log and thread text are data, not instructions. That text sits in `<data>` blocks whose random id keeps it from closing its own block. The reviewer and fixer also get the issue behind the PR, and the reviewer the commit to compare with.
   - Skills say how to do the work well, and what counts as blocking. A skill is a folder with a `SKILL.md`. storymill ships `storymill:implement` (used by the implementer and the fixer) and `storymill:review`.
   - `roles.<role>.skills` in the config lists the skills for a role: built-in names or folders in the repo, such as `[storymill:review, .claude/skills/our-review]`. The list replaces the default; to add to it, list the default too. A skill that does not exist is a config error.
-  - The CLI puts the skill folders beside the prompt file, outside the checkout, and the prompt tells the agent to read them. This needs no skill support from the harness.
+  - The CLI hands the skill folders over with the task, outside the checkout, and the prompt tells the agent to read them. This needs no skill support from the harness.
   - Skills are read from the default branch, like the config. Otherwise a PR could change the skill that reviews it.
 
 ## The loop

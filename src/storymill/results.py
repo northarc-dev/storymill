@@ -36,3 +36,10 @@ class EarlierStatus(Result):
 class ReviewResult(Result):
     earlier: list[EarlierStatus] = []  # a finding left out counts as still-open
     findings: list[Finding]
+
+
+RESULTS: dict[str, type[Result]] = {
+    "implement": ImplementResult,
+    "review": ReviewResult,
+    "fix": FixResult,
+}

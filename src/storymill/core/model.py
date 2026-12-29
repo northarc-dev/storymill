@@ -15,8 +15,6 @@ class Labels:
 CiStatus = Literal["pending", "success", "failure", "none"]  # none: repo has no CI
 Verdict = Literal["approved", "changes_requested"]
 
-ROLES = ("implement", "review", "fix")
-
 
 @dataclass(frozen=True)
 class Role:
@@ -25,6 +23,15 @@ class Role:
     harness: str = "fake"
     model: str = ""
     timeout_minutes: int = 30
+    skills: tuple[str, ...] = ()  # built-in names or folders in the repo
+
+
+def default_roles() -> dict[str, Role]:
+    return {
+        "implement": Role(skills=("storymill:implement",)),
+        "review": Role(skills=("storymill:review",)),
+        "fix": Role(skills=("storymill:implement",)),
+    }
 
 
 @dataclass(frozen=True)
@@ -32,7 +39,7 @@ class Config:
     round_cap: int = 3
     labels: Labels = field(default_factory=Labels)
     ci_workflows: tuple[str, ...] = ()  # empty: the repo has no CI
-    roles: dict[str, Role] = field(default_factory=lambda: {r: Role() for r in ROLES})
+    roles: dict[str, Role] = field(default_factory=default_roles)
     project: str = ""  # Project board to mirror status to; empty: none
 
 

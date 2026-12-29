@@ -72,7 +72,8 @@ Check off steps here as they land, so the next session knows where to resume.
 - [x] Step 14: `results.py`, earlier findings settled by status.
 - [x] Step 15: fix rounds on an agent PR.
 - [x] Step 16: `storymill on-event` replaces the `implement` and `fix` commands; `loop.yml` runs decide, agent and finish as separate jobs. Tested in the sandbox 2026-12-29 with the fake adapter: approve, always-block up to the cap, `/storymill fix`, and settling threads.
-- [x] Steps 17-18: recorded payloads in `tests/payloads`; sandbox runs on 2026-12-29 covered red CI, busy, a human change request and the round cap. The sandbox CI is red until a fix has run; the repo variable `STORYMILL_FAKE_VERDICT=block` makes the reviewer always block. Phase 2 is done. Next: Phase 3, step 19.
+- [x] Steps 17-18: recorded payloads in `tests/payloads`; sandbox runs on 2026-12-29 covered red CI, busy, a human change request and the round cap. The sandbox CI is red until a fix has run; the repo variable `STORYMILL_FAKE_VERDICT=block` makes the reviewer always block. Phase 2 is done.
+- [x] Step 19: fixed prompts in `prompts.py`, built-in skills in `src/storymill/skills`, `roles.<role>.skills`, adapter contract in `docs/adapters.md`. Real agents have not used them yet. Next: step 20.
 
 ## Later (after v1)
 
