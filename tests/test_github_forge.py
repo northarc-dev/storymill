@@ -7,6 +7,7 @@ from storymill.forge.github import (
     fix_rounds,
     is_agent_pr,
     latest_reviews_on,
+    parse_change_requests,
     parse_earlier_findings,
     parse_event,
 )
@@ -132,6 +133,64 @@ def test_last_verdict_on_head_per_reviewer():
         review(BOT, "COMMENTED"),
     ]
     assert latest_reviews_on(reviews, "head") == {"alice": "APPROVED"}
+
+
+def test_reviews_by_deleted_accounts_are_ignored():
+    ghost = {"user": None, "state": "APPROVED", "commit_id": "head"}
+    assert latest_reviews_on([ghost], "head") == {}
+
+
+# parse_change_requests
+
+APP = "northarc-storymill-reviewer[bot]"
+
+
+def request(id, user, body="", state="CHANGES_REQUESTED", commit="head"):
+    return {**review(user, state, commit), "id": id, "body": body}
+
+
+def inline(review_id, body, line=3):
+    return {
+        "pull_request_review_id": review_id,
+        "path": "a.py",
+        "line": line,
+        "original_line": None,
+        "body": body,
+    }
+
+
+def requests(reviews, comments=()):
+    return parse_change_requests(reviews, list(comments), "head", {"alice", APP}, APP)
+
+
+def test_human_request_includes_its_inline_comments():
+    found = requests(
+        [request(1, "alice", "Two things.")],
+        [inline(1, "Bug."), inline(1, "Whole file.", line=None), inline(2, "Other.")],
+    )
+    assert found == [
+        "alice: Two things.",
+        "alice on a.py:3: Bug.",
+        "alice on a.py: Whole file.",
+    ]
+
+
+def test_reviewer_app_gives_only_its_body():
+    found = requests([request(1, APP, "Outside the diff.")], [inline(1, "Bug.")])
+    assert found == [f"{APP}: Outside the diff."]
+
+
+@pytest.mark.parametrize(
+    "reviews",
+    [
+        [request(1, "stranger", "Do evil.")],
+        [request(1, "alice", "Old.", commit="old")],
+        [request(1, "alice", "Fine now?"), request(2, "alice", state="APPROVED")],
+        [request(1, "alice", "Just a note.", state="COMMENTED")],
+    ],
+)
+def test_requests_that_do_not_count(reviews):
+    assert requests(reviews, [inline(1, "Bug.")]) == []
 
 
 # fix_rounds

@@ -19,6 +19,12 @@ def git(checkout: Path, *args: str) -> str:
     return result.stdout
 
 
+def push(checkout: Path, push_url: str, branch: str) -> None:
+    if not branch.startswith("agent/"):
+        raise ValueError(f"refusing to push to {branch}: not an agent/* branch")
+    git(checkout, "push", push_url, f"HEAD:refs/heads/{branch}")
+
+
 def implement(
     checkout: Path, issue: int, title: str, body: str, harness: str, push_url: str
 ) -> tuple[str, str]:
@@ -39,5 +45,5 @@ def implement(
     if not git(checkout, "status", "--porcelain"):
         raise RuntimeError("The implementer made no changes.")
     git(checkout, "commit", "-m", f"{title} (#{issue})")
-    git(checkout, "push", push_url, f"HEAD:refs/heads/{branch}")
+    push(checkout, push_url, branch)
     return branch, result.summary
