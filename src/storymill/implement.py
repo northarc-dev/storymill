@@ -1,22 +1,14 @@
 import re
-import subprocess
-import tempfile
 from pathlib import Path
 
 from storymill.agents import run_agent
+from storymill.git import git, push
 from storymill.results import ImplementResult
 
 
 def branch_name(issue: int, title: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40].rstrip("-")
     return f"agent/{issue}-{slug}" if slug else f"agent/{issue}"
-
-
-def git(checkout: Path, *args: str) -> str:
-    result = subprocess.run(
-        ["git", *args], cwd=checkout, check=True, capture_output=True, text=True
-    )
-    return result.stdout
 
 
 def implement(
@@ -29,15 +21,11 @@ def implement(
     """
     branch = branch_name(issue, title)
     git(checkout, "switch", "-c", branch)
-    with tempfile.TemporaryDirectory() as tmp:
-        prompt = Path(tmp) / "prompt.md"
-        prompt.write_text(f"Implement issue #{issue}: {title}\n\n{body}\n")
-        result = run_agent(
-            harness, ImplementResult, checkout, prompt, Path(tmp) / "out"
-        )
+    prompt = f"Implement issue #{issue}: {title}\n\n{body}\n"
+    result = run_agent(harness, ImplementResult, checkout, prompt)
     git(checkout, "add", "-A")
     if not git(checkout, "status", "--porcelain"):
         raise RuntimeError("The implementer made no changes.")
     git(checkout, "commit", "-m", f"{title} (#{issue})")
-    git(checkout, "push", push_url, f"HEAD:refs/heads/{branch}")
+    push(checkout, push_url, branch)
     return branch, result.summary

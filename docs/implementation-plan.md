@@ -68,7 +68,8 @@ Check off steps here as they land, so the next session knows where to resume.
 - [x] Phase 0 (steps 1-4): layout, deps, CI, org `northarc-dev` with `storymill` (public, ruleset on `main`) and private `storymill-sandbox`
 - [x] Phase 1 (steps 5-9): App `northarc-storymill` installed on both repos, fake adapter, `storymill implement`, reusable `loop.yml`. Spike passed 2026-12-21: label -> bot PR -> the PR's `opened` event started a second run.
 - [x] Phase 2 steps 10-13: `decide`, forge, config loader, review posting; reviewer App `northarc-storymill-reviewer`.
-- [x] Step 14: `results.py`, earlier findings settled by status. Nothing calls it yet: step 16 must run `close_settled` with the writer App's token, then `post_review` with the reviewer App's. Resolving threads with an App token is untested; check it in the sandbox. Next: step 15.
+- [x] Step 14: `results.py`, earlier findings settled by status. Nothing calls it yet: step 16 must run `close_settled` with the writer App's token, then `post_review` with the reviewer App's. Resolving threads with an App token is untested; check it in the sandbox.
+- [x] Step 15: `storymill fix` runs one round on an agent PR. No workflow calls it yet; run it from a checkout of the default branch, since it reads the config before switching to the PR's branch. Next: step 16.
 
 ## Later (after v1)
 

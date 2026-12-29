@@ -19,6 +19,7 @@ WRITE_PERMISSIONS = {"admin", "write"}  # the API reports maintain as write
 CI_OK = {"success", "skipped", "neutral"}
 # cancelled is left out: concurrency cancels superseded runs, so it is not red.
 CI_RED = {"failure", "timed_out", "startup_failure", "action_required"}
+LOG_CHARS = 20_000  # per workflow
 VERDICTS: dict[str, Verdict] = {
     "APPROVED": "approved",
     "CHANGES_REQUESTED": "changes_requested",
@@ -56,13 +57,20 @@ def parse_event(name: str, payload: dict) -> Event:
     return Event("other", sender)
 
 
-def ci_status(runs: list[dict], workflows: tuple[str, ...]) -> CiStatus:
-    """Runs come newest first, as the API returns them."""
-    if not workflows:
-        return "none"
+def latest_runs(runs: list[dict], workflows: tuple[str, ...]) -> dict[str, dict]:
+    """Each configured workflow's last run. Runs come newest first, as the API
+    returns them."""
     latest = {}
     for run in runs:
-        latest.setdefault(run["name"], run)
+        if run["name"] in workflows:
+            latest.setdefault(run["name"], run)
+    return latest
+
+
+def ci_status(runs: list[dict], workflows: tuple[str, ...]) -> CiStatus:
+    if not workflows:
+        return "none"
+    latest = latest_runs(runs, workflows)
     status = "success"
     for name in workflows:
         run = latest.get(name)
@@ -79,12 +87,49 @@ def latest_reviews_on(reviews: list[dict], head: str) -> dict[str, str]:
     """Each reviewer's last approve/request-changes on the head commit."""
     latest = {}
     for review in reviews:
-        if review["commit_id"] == head and review["state"] in (
-            "APPROVED",
-            "CHANGES_REQUESTED",
+        if (
+            review["user"]  # null: deleted account
+            and review["commit_id"] == head
+            and review["state"] in ("APPROVED", "CHANGES_REQUESTED")
         ):
             latest[review["user"]["login"]] = review["state"]
     return latest
+
+
+def parse_change_requests(
+    reviews: list[dict],
+    comments: list[dict],
+    head: str,
+    reviewer: str,
+    can_write: Callable[[str], bool],
+) -> list[str]:
+    """What `reviewer` and write-access users who still request changes on the
+    head wrote. `reviewer`'s inline comments are left out: they are earlier
+    findings."""
+    requesters = {
+        user
+        for user, state in latest_reviews_on(reviews, head).items()
+        if state == "CHANGES_REQUESTED" and (user == reviewer or can_write(user))
+    }
+    requests = []
+    for review in reviews:
+        user = (review["user"] or {}).get("login")  # null: deleted account
+        if (
+            user not in requesters
+            or review["state"] != "CHANGES_REQUESTED"
+            or review["commit_id"] != head
+        ):
+            continue
+        if review["body"]:
+            requests.append(f"{user}: {review['body']}")
+        if user == reviewer:
+            continue
+        for comment in comments:
+            if comment["pull_request_review_id"] == review["id"]:
+                line = comment.get("line") or comment.get("original_line")
+                where = f"{comment['path']}:{line}" if line else comment["path"]
+                requests.append(f"{user} on {where}: {comment['body']}")
+    return requests
 
 
 def commentable_lines(files: list[dict]) -> dict[str, set[int]]:
@@ -181,6 +226,12 @@ class GitHubForge:
     def _api(self, path: str, *args: str):
         return gh_api(f"repos/{self.repo}/{path}", *args)
 
+    def _reviews(self, pr: int) -> list[dict]:
+        return gh_list(f"repos/{self.repo}/pulls/{pr}/reviews?per_page=100")
+
+    def _runs(self, head: str) -> list[dict]:
+        return self._api(f"actions/runs?head_sha={head}&per_page=100")["workflow_runs"]
+
     def can_write(self, user: str) -> bool:
         if user in (self.bot, self.reviewer):
             return False
@@ -202,17 +253,14 @@ class GitHubForge:
     def pr_state(self, number: int, sender: str) -> PrState:
         pr = self._api(f"pulls/{number}")
         head = pr["head"]["sha"]
-        reviews = latest_reviews_on(
-            gh_list(f"repos/{self.repo}/pulls/{number}/reviews?per_page=100"), head
-        )
+        reviews = latest_reviews_on(self._reviews(number), head)
         commits = gh_list(f"repos/{self.repo}/pulls/{number}/commits?per_page=100")
-        runs = self._api(f"actions/runs?head_sha={head}&per_page=100")
         return PrState(
             number=number,
             is_agent=is_agent_pr(pr, self.repo),
             labels=frozenset(label["name"] for label in pr["labels"]),
             sender_can_write=self.can_write(sender),
-            ci=ci_status(runs["workflow_runs"], self.ci_workflows),
+            ci=ci_status(self._runs(head), self.ci_workflows),
             bot_review=VERDICTS.get(reviews.get(self.reviewer, "")),
             human_changes_requested=any(
                 state == "CHANGES_REQUESTED" and self.can_write(user)
@@ -234,6 +282,44 @@ class GitHubForge:
             *("-f", f"base={base}", "-f", f"body={body}"),
         )
         return pr["html_url"]
+
+    def agent_branch(self, pr: int) -> str:
+        data = self._api(f"pulls/{pr}")
+        if not is_agent_pr(data, self.repo):
+            raise ValueError(f"#{pr} is not an agent PR of {self.repo}")
+        return data["head"]["ref"]
+
+    def change_requests(self, pr: int) -> list[str]:
+        head = self._api(f"pulls/{pr}")["head"]["sha"]
+        reviews = self._reviews(pr)
+        comments = gh_list(f"repos/{self.repo}/pulls/{pr}/comments?per_page=100")
+        return parse_change_requests(
+            reviews, comments, head, self.reviewer, self.can_write
+        )
+
+    def failed_ci_logs(self, pr: int) -> str:
+        head = self._api(f"pulls/{pr}")["head"]["sha"]
+        latest = latest_runs(self._runs(head), self.ci_workflows)
+        # shortcut: the end of the log only, so the last failed jobs win; cut
+        # per job if fixers miss the cause.
+        return "\n\n".join(
+            f"{name}: {run['conclusion']}\n{self._failed_log(run['id'])[-LOG_CHARS:]}"
+            for name, run in latest.items()
+            if run["conclusion"] in CI_RED
+        )
+
+    def _failed_log(self, run_id: int) -> str:
+        try:
+            return subprocess.run(
+                ["gh", "run", "view", str(run_id), "-R", self.repo, "--log-failed"],
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout
+        except subprocess.CalledProcessError as e:
+            if "log not found" in e.stderr:  # a run without jobs has no log
+                return "(no logs)"
+            raise
 
     def add_label(self, number: int, label: str) -> None:
         self._api(f"issues/{number}/labels", "-f", f"labels[]={label}")

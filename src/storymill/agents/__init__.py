@@ -4,6 +4,7 @@ $STORYMILL_OUT/result.json come out."""
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from storymill.results import RoleResult
@@ -14,14 +15,18 @@ ADAPTERS = {
 
 
 def run_agent[R: RoleResult](
-    harness: str, result_type: type[R], checkout: Path, prompt: Path, out: Path
+    harness: str, result_type: type[R], checkout: Path, prompt: str
 ) -> R:
-    out.mkdir(parents=True, exist_ok=True)
-    env = {
-        **os.environ,
-        "STORYMILL_ROLE": result_type.role,
-        "STORYMILL_PROMPT": str(prompt),
-        "STORYMILL_OUT": str(out),
-    }
-    subprocess.run(ADAPTERS[harness], cwd=checkout, env=env, check=True)
-    return result_type.model_validate_json((out / "result.json").read_bytes())
+    with tempfile.TemporaryDirectory() as tmp:
+        prompt_file = Path(tmp) / "prompt.md"
+        prompt_file.write_text(prompt)
+        out = Path(tmp) / "out"
+        out.mkdir()
+        env = {
+            **os.environ,
+            "STORYMILL_ROLE": result_type.role,
+            "STORYMILL_PROMPT": str(prompt_file),
+            "STORYMILL_OUT": str(out),
+        }
+        subprocess.run(ADAPTERS[harness], cwd=checkout, env=env, check=True)
+        return result_type.model_validate_json((out / "result.json").read_bytes())
