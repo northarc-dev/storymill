@@ -1,11 +1,27 @@
-import sys
+import os
+import subprocess
 import tempfile
 from pathlib import Path
 
 import pytest
 
-from storymill import agents
 from storymill.git import git
+
+
+def docker_runs():
+    try:
+        info = subprocess.run(["docker", "info"], check=False, capture_output=True)
+    except FileNotFoundError:
+        return False
+    return info.returncode == 0
+
+
+def pytest_collection_modifyitems(items):
+    """Skip container tests on a machine without Docker, but never in CI."""
+    marked = [item for item in items if item.get_closest_marker("docker")]
+    if marked and "CI" not in os.environ and not docker_runs():
+        for item in marked:
+            item.add_marker(pytest.mark.skip(reason="Docker is not running"))
 
 
 @pytest.fixture
@@ -34,20 +50,3 @@ def checkout(tmp_path, remote):
         return path
 
     return create
-
-
-@pytest.fixture
-def scripted_agent(monkeypatch):
-    """Register a harness that runs `code` in the checkout; return its name."""
-
-    def register(code=""):
-        write_result = (
-            "import os, pathlib\n"
-            "out = pathlib.Path(os.environ['STORYMILL_OUT'])\n"
-            "(out / 'result.json').write_text('{\"summary\": \"Scripted.\"}')\n"
-        )
-        command = [sys.executable, "-c", write_result + code]
-        monkeypatch.setitem(agents.ADAPTERS, "scripted", command)
-        return "scripted"
-
-    return register

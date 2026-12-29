@@ -1,38 +1,102 @@
-"""Harness adapters: a checkout and a prompt file go in; file edits and
-$STORYMILL_OUT/result.json come out."""
+"""Run a coding agent in a container. docs/adapters.md is the contract between
+storymill and an adapter."""
 
 import os
+import shutil
 import subprocess
-import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
-from storymill.git import git
+from storymill.git import write_patch
 from storymill.prompts import agent_prompt
 from storymill.task import Task
 
+IMAGE = (
+    "node:24-trixie@sha256:"
+    "d1ad65ef0c4244223de9fb5fb5752cf756231585484fd1de67e1d66e156ca4c5"
+)
+
+
+@dataclass(frozen=True)
+class Adapter:
+    script: Path  # run with the image's python3, so standard library only
+    env: tuple[str, ...]  # the only variables passed on from the job
+
+
 ADAPTERS = {
-    "fake": [sys.executable, "-m", "storymill.agents.fake"],
+    "fake": Adapter(
+        Path(__file__).parent / "fake.py",
+        env=("STORYMILL_FAKE_VERDICT", "STORYMILL_FAKE_EARLIER"),
+    ),
 }
 RESULT = "result.json"
 PATCH = "changes.patch"
 
 
-def run_agent(task: Task, skills: list[Path], checkout: Path, out: Path) -> None:
-    """Leave the agent's result and a patch of its edits in `out`."""
-    out = out.resolve()
-    out.mkdir(parents=True, exist_ok=True)
+def run_agent(task: Task, skills: Path, checkout: Path, out: Path) -> None:
+    """Leave the agent's result and a patch of its edits in `out`. `skills` holds
+    the skill folders."""
+    adapter = ADAPTERS[task.harness]
+    names = sorted(skill.name for skill in skills.glob("*"))
+    inside = Path("/storymill")
     with tempfile.TemporaryDirectory() as tmp:
-        prompt = Path(tmp) / "prompt.md"
-        prompt.write_text(agent_prompt(task, [skill.resolve() for skill in skills]))
-        env = {
-            **os.environ,
-            "STORYMILL_ROLE": task.role,
-            "STORYMILL_PROMPT": str(prompt),
-            "STORYMILL_OUT": str(out),
+        prompt = Path(tmp, "prompt.md")
+        prompt.write_text(agent_prompt(task, [inside / "skills" / n for n in names]))
+        # The agent can change .git, and git runs commands named in its config.
+        git_dir = Path(tmp, "git")
+        shutil.copytree(checkout / ".git", git_dir, symlinks=True)
+        agent_out, home = Path(tmp, "out"), Path(tmp, "home")
+        agent_out.mkdir()
+        home.mkdir()
+
+        read_only = {
+            prompt: inside / "prompt.md",
+            adapter.script: inside / "adapter.py",
         }
-        subprocess.run(ADAPTERS[task.harness], cwd=checkout, env=env, check=True)
-    git(checkout, "add", "-A")
-    # Against the start commit, so commits made by the agent are included. git
-    # writes the file itself: decoding the diff would corrupt non-UTF-8 files.
-    git(checkout, "diff", "--cached", "--binary", f"--output={out / PATCH}", task.sha)
+        writable = {agent_out: inside / "out", home: Path("/home/agent")}
+        if names:
+            read_only[skills] = inside / "skills"
+        (read_only if task.role == "review" else writable)[checkout] = Path("/work")
+        env = {
+            "HOME": "/home/agent",
+            "STORYMILL_ROLE": task.role,
+            "STORYMILL_PROMPT": str(inside / "prompt.md"),
+            "STORYMILL_OUT": str(inside / "out"),
+        }
+        subprocess.run(
+            [
+                *("docker", "run", "--rm", "--init", "--workdir", "/work"),
+                *("--user", f"{os.getuid()}:{os.getgid()}"),
+                *("--cap-drop", "ALL", "--security-opt", "no-new-privileges"),
+                *_mounts(read_only, ",readonly"),
+                *_mounts(writable, ""),
+                *(
+                    arg
+                    for name, value in env.items()
+                    for arg in ("-e", f"{name}={value}")
+                ),
+                # Without a value docker reads it from its own environment, which
+                # keeps secrets off the command line.
+                *(arg for name in adapter.env for arg in ("-e", name)),
+                *(IMAGE, "python3", str(inside / "adapter.py")),
+            ],
+            check=True,
+        )
+        result = agent_out / RESULT
+        if result.is_symlink():  # it would be read here, outside the container
+            raise ValueError(f"{RESULT} is a symlink")
+        out.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(result, out / RESULT)
+        write_patch(git_dir, checkout, task.sha, out / PATCH)
+
+
+def _mounts(paths: dict[Path, Path], options: str) -> list[str]:
+    return [
+        arg
+        for source, target in paths.items()
+        for arg in (
+            "--mount",
+            f"type=bind,source={source.resolve()},target={target}{options}",
+        )
+    ]
