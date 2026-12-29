@@ -15,9 +15,10 @@ class FakeForge:
     diff_lines: dict[str, set[int]] = field(default_factory=dict)
     earlier: list[EarlierFinding] = field(default_factory=list)
     closed_threads: dict[str, str] = field(default_factory=dict)  # id -> reply
-    branches: dict[int, str] = field(default_factory=dict)
+    heads: dict[int, tuple[str, str]] = field(default_factory=dict)
     requests: list[str] = field(default_factory=list)
     ci_logs: str = ""
+    opened: list[tuple[str, str, str]] = field(default_factory=list)
     reviews: list[dict] = field(default_factory=list)
 
     def read_event(self) -> Event:
@@ -33,10 +34,11 @@ class FakeForge:
         return f"Issue {number}", ""
 
     def open_pr(self, branch: str, title: str, body: str) -> str:
+        self.opened.append((branch, title, body))
         return f"https://example.test/pr/{branch}"
 
-    def agent_branch(self, pr: int) -> str:
-        return self.branches[pr]
+    def agent_head(self, pr: int) -> tuple[str, str]:
+        return self.heads[pr]
 
     def change_requests(self, pr: int) -> list[str]:
         return self.requests

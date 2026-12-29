@@ -27,7 +27,7 @@ def main() -> None:
             ]
         else:
             findings = []
-        earlier = json.loads(os.environ.get("STORYMILL_FAKE_EARLIER", "[]"))
+        earlier = json.loads(os.environ.get("STORYMILL_FAKE_EARLIER") or "[]")
         result = {"earlier": earlier, "findings": findings}
     else:
         with open(FAKE_FILE, "a") as f:

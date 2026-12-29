@@ -1,5 +1,7 @@
-# Reusable workflow: target repos call it with `secrets: inherit`.
-# Needs secrets STORYMILL_APP_CLIENT_ID and STORYMILL_APP_KEY (docs/setup.md).
+# Reusable workflow: docs/setup.md has the caller.
+#
+# The agent gets its own job because steps share a machine: an agent could plant
+# a git hook that a later step runs with a token in its environment.
 name: storymill-loop
 on:
   workflow_call:
@@ -8,55 +10,147 @@ on:
         description: storymill ref for uvx; keep it equal to the ref in the caller's `uses:`
         type: string
         default: main
-      harness:
-        type: string
-        default: fake
+
+permissions: {}
+
+concurrency:
+  # Issues share one group, so that two of them cannot both find the loop idle.
+  group: >-
+    storymill-${{ github.event_name == 'issues' && 'issues'
+    || github.event.issue.number
+    || github.event.pull_request.number
+    || github.event.workflow_run.pull_requests[0].number
+    || github.run_id }}
+  # Without it a waiting `/storymill fix` comment is dropped by the next event.
+  queue: max
+
+env:
+  STORYMILL: git+https://github.com/northarc-dev/storymill@${{ inputs.ref }}
 
 jobs:
-  implement:
-    if: github.event_name == 'issues' && github.event.label.name == 'agent:ready'
+  decide:
+    # Fork PRs get no secrets, and storymill ignores them anyway.
+    if: >-
+      !github.event.pull_request
+      || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      role: ${{ steps.decide.outputs.role }}
+      sha: ${{ steps.decide.outputs.sha }}
+      timeout: ${{ steps.decide.outputs.timeout }}
     steps:
-      - id: token
-        uses: actions/create-github-app-token@v3
+      - id: writer
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.STORYMILL_APP_CLIENT_ID }}
           private-key: ${{ secrets.STORYMILL_APP_KEY }}
-      - uses: actions/checkout@v7
+      - id: reviewer
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
+          client-id: ${{ secrets.STORYMILL_REVIEWER_CLIENT_ID }}
+          private-key: ${{ secrets.STORYMILL_REVIEWER_KEY }}
+      # The config must come from the default branch: agents can edit their own.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - id: decide
+        env:
+          GH_TOKEN: ${{ steps.writer.outputs.token }}
+          BOT: ${{ steps.writer.outputs.app-slug }}[bot]
+          REVIEWER: ${{ steps.reviewer.outputs.app-slug }}[bot]
+        run: >
+          uvx --from "$STORYMILL" storymill on-event --repo "$GITHUB_REPOSITORY"
+          --bot "$BOT" --reviewer "$REVIEWER" --task "$RUNNER_TEMP/task.json"
+          >> "$GITHUB_OUTPUT"
+      - if: steps.decide.outputs.role
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: task
+          path: ${{ runner.temp }}/task.json
+
+  agent:
+    needs: decide
+    if: needs.decide.outputs.role
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(needs.decide.outputs.timeout) }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.decide.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: task
+          path: ${{ runner.temp }}
+      - env:
+          STORYMILL_FAKE_VERDICT: ${{ vars.STORYMILL_FAKE_VERDICT }}
+          STORYMILL_FAKE_EARLIER: ${{ vars.STORYMILL_FAKE_EARLIER }}
+        run: >
+          uvx --from "$STORYMILL" storymill run-agent
+          --task "$RUNNER_TEMP/task.json" --out "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: out
+          path: ${{ runner.temp }}/out
+
+  finish:
+    needs: [decide, agent]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - id: writer
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.STORYMILL_APP_CLIENT_ID }}
+          private-key: ${{ secrets.STORYMILL_APP_KEY }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.decide.outputs.sha }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: task
+          path: ${{ runner.temp }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: out
+          path: ${{ runner.temp }}/out
       - name: Commit as the App's bot user
         env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-          SLUG: ${{ steps.token.outputs.app-slug }}
+          GH_TOKEN: ${{ steps.writer.outputs.token }}
+          SLUG: ${{ steps.writer.outputs.app-slug }}
         run: |
           id=$(gh api "users/${SLUG}[bot]" --jq .id)
           git config --global user.name "${SLUG}[bot]"
           git config --global user.email "${id}+${SLUG}[bot]@users.noreply.github.com"
-      # shortcut: the agent runs in the same step as GH_TOKEN; split agent and
-      # GitHub writes into separate steps before real models run (Phase 3).
-      - name: Implement
+      - name: Push changes or close settled threads
         env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-          REF: ${{ inputs.ref }}
-          HARNESS: ${{ inputs.harness }}
-          ISSUE: ${{ github.event.issue.number }}
+          GH_TOKEN: ${{ steps.writer.outputs.token }}
         run: >
-          uvx --from "git+https://github.com/northarc-dev/storymill@${REF}"
-          storymill implement --repo "$GITHUB_REPOSITORY" --issue "$ISSUE" --harness "$HARNESS"
-
-  # Spike (step 9): proves a PR opened with the App token starts a workflow.
-  pr-event:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - env:
-          ACTION: ${{ github.event.action }}
-          PR: ${{ github.event.pull_request.number }}
-          SENDER: ${{ github.event.sender.login }}
-        # Block scalar: in a plain YAML scalar " #" would start a comment.
-        run: |
-          echo "storymill saw '$ACTION' on PR #$PR by $SENDER"
+          uvx --from "$STORYMILL" storymill finish --repo "$GITHUB_REPOSITORY"
+          --task "$RUNNER_TEMP/task.json" --out "$RUNNER_TEMP/out"
+      - id: reviewer
+        if: needs.decide.outputs.role == 'review'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.STORYMILL_REVIEWER_CLIENT_ID }}
+          private-key: ${{ secrets.STORYMILL_REVIEWER_KEY }}
+      - name: Post the review
+        if: needs.decide.outputs.role == 'review'
+        env:
+          GH_TOKEN: ${{ steps.reviewer.outputs.token }}
+        run: >
+          uvx --from "$STORYMILL" storymill post-review --repo "$GITHUB_REPOSITORY"
+          --task "$RUNNER_TEMP/task.json" --out "$RUNNER_TEMP/out"

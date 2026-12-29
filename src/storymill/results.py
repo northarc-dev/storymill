@@ -1,7 +1,7 @@
 """What each role writes to result.json. Agent output is untrusted: anything
 malformed is rejected, and errors never echo the agent's text."""
 
-from typing import Annotated, ClassVar, Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -12,17 +12,11 @@ class Result(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True, hide_input_in_errors=True)
 
 
-class RoleResult(Result):
-    role: ClassVar[str]
-
-
-class ImplementResult(RoleResult):
-    role = "implement"
+class ImplementResult(Result):
     summary: NonBlank
 
 
-class FixResult(RoleResult):
-    role = "fix"
+class FixResult(Result):
     summary: NonBlank
 
 
@@ -39,7 +33,6 @@ class EarlierStatus(Result):
     reason: NonBlank
 
 
-class ReviewResult(RoleResult):
-    role = "review"
+class ReviewResult(Result):
     earlier: list[EarlierStatus] = []  # a finding left out counts as still-open
     findings: list[Finding]

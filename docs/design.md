@@ -29,13 +29,13 @@ Built standalone (not on GitHub Agentic Workflows) because this is a learning pr
 
 - Two GitHub Apps. The writer App (`northarc-storymill`) opens PRs, pushes, labels and comments. The reviewer App (`northarc-storymill-reviewer`) only posts reviews: GitHub refuses approve and request-changes from a PR's own author, Apps included (tested 2026-12-21). `GITHUB_TOKEN` was rejected as the reviewer: its reviews start no workflows, it cannot approve unless a repo setting lets every workflow approve, and any workflow in the repo shares its identity. The reviewer App also cannot push code. The writer App replies to and resolves settled threads: `resolveReviewThread` reportedly needs `contents: write`, which the reviewer App must not have. The Project board is org-owned so the writer App can write to it.
 - A single identity (`GITHUB_TOKEN`, `COMMENT` reviews with the verdict as text) works for a review-only bot, where a human acts on the review. Here the review must trigger the fixer, so it stays a second App.
-- The agent step's environment holds only its provider API key, and the checkout uses `persist-credentials: false`. The CLI does every GitHub write, using the App token, in later steps.
+- The agent step's environment holds only its provider API key, and the checkout uses `persist-credentials: false`. The agent has its own job, between a job that decides and one that finishes: steps share a machine, so an agent could plant a git hook that a later step runs with a token in its environment. Only a patch and `result.json` leave the agent's job; the finish job applies them to a fresh checkout and does every GitHub write with the App tokens.
 - Agents run in a container: the reviewer read-only with read-only tools and the harness's restricted mode, the implementer and fixer with write access to the checkout only. Agent output gets a secret scan before anything is posted, and error messages never echo agent text.
 - Workflows set `permissions: {}` at the top and grant per job. Actions are pinned to commit SHAs, and the agent binary to a version and checksum.
 - Only users with write access can start or steer the loop. Comments from strangers are a prompt-injection risk.
-- `on-event` is state-driven and idempotent: the event only wakes it up, and `decide` reads current PR state (labels, reviews, CI, round count), so events dropped by concurrency lose nothing. `cancel-in-progress: false`.
+- `on-event` is state-driven and idempotent: the event only wakes it up, and `decide` reads current PR state (labels, reviews, CI, round count), so late or repeated events are harmless. Events wait in a queue (`queue: max`), since a dropped `/storymill fix` comment would be lost. The config is always read from the default branch.
 - The CLI only pushes to `agent/*` branches, as a second guard behind the target repo's own rules.
-- Concurrency group per issue/PR, job timeouts, and harness max-turns. No budget tracking in v1.
+- Concurrency group per PR and one for all issues (so two issues cannot both find the loop idle), job timeouts, and harness max-turns. No budget tracking in v1.
 
 ## Testing
 
@@ -47,7 +47,7 @@ Built standalone (not on GitHub Agentic Workflows) because this is a learning pr
 - Events caused by `GITHUB_TOKEN` do not start other workflows, and bot PRs made with it wait for approval. GitHub App tokens do start them.
 - Projects v2 changes cannot trigger Actions; they exist only as webhooks. Labels drive the loop; Project Status is a mirror.
 - `GITHUB_TOKEN` cannot write to Projects v2. Org projects need an App with the org Projects permission. User-owned projects need a classic PAT.
-- Concurrency groups keep only one pending run and cancel the rest.
+- Concurrency groups keep only one pending run and cancel the rest, unless `queue: max` is set (checked 2026-12-29).
 
 ## After v1
 

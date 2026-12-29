@@ -41,3 +41,32 @@ gh secret set STORYMILL_REVIEWER_KEY -R northarc-dev/storymill-sandbox < path/to
 ```
 
 Repeat for `northarc-dev/storymill` when dogfooding starts. Then delete the downloaded `.pem` files, or keep them in a password manager.
+
+## Caller workflow
+
+Add this as `.github/workflows/storymill.yml` on the default branch of the target repo. If the repo has CI, uncomment `workflow_run` and list the same workflow names as in `ci.workflows` in `.storymill/config.yml`.
+
+```yaml
+name: storymill
+on:
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+  pull_request:
+    types: [opened, reopened, synchronize]
+  pull_request_review:
+    types: [submitted]
+  # workflow_run:
+  #   workflows: [ci]
+  #   types: [completed]
+
+permissions: {}
+
+jobs:
+  storymill:
+    uses: northarc-dev/storymill/.github/workflows/loop.yml@main
+    permissions:
+      contents: read
+    secrets: inherit
+```
