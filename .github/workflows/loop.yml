@@ -29,10 +29,12 @@ env:
 
 jobs:
   decide:
-    # Fork PRs get no secrets, and storymill ignores them anyway.
+    # Fork PRs get no secrets, and storymill ignores them anyway. GitHub sends a
+    # "commented" review for every thread reply; those never change a decision.
     if: >-
-      !github.event.pull_request
-      || github.event.pull_request.head.repo.full_name == github.repository
+      github.event.review.state != 'commented'
+      && (!github.event.pull_request
+      || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
