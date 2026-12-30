@@ -2,7 +2,7 @@
 
 Two parts: create the two GitHub Apps once per org, then add storymill to each repo. How the loop works is in [design.md](design.md#the-flow-at-a-glance).
 
-storymill runs only a fake agent today: it appends a line to `storymill-fake.txt` and approves its own work. Real agents come in Phase 3, so for now an install only shows the loop.
+By default storymill runs a fake agent: it appends a line to `storymill-fake.txt` and approves its own work, which shows the loop at no cost. For real work, set `harness: claude-code` for each role.
 
 ## Create the Apps (once per org)
 
@@ -55,7 +55,10 @@ gh secret set STORYMILL_APP_CLIENT_ID -R $REPO --body <writer client id>
 gh secret set STORYMILL_APP_KEY -R $REPO < path/to/writer-key.pem
 gh secret set STORYMILL_REVIEWER_CLIENT_ID -R $REPO --body <reviewer client id>
 gh secret set STORYMILL_REVIEWER_KEY -R $REPO < path/to/reviewer-key.pem
+gh secret set ANTHROPIC_API_KEY -R $REPO # only for harness: claude-code; asks for the value
 ```
+
+The agent can read `ANTHROPIC_API_KEY`, so use a separate key with a low spend limit.
 
 Keep the `.pem` files in a password manager, not on disk: the next repo needs them too. A lost key can be replaced on the App's settings page.
 
@@ -110,7 +113,8 @@ labels:
   needs_human: agent:needs-human
 roles: # implement, review and fix take the same keys
   review:
-    harness: fake # the only one so far
+    harness: fake # or claude-code
+    # model: a model name; without it the harness picks
     timeout_minutes: 30
     skills: [storymill:review] # implement and fix use storymill:implement
 ```

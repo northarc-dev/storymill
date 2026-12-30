@@ -1,6 +1,7 @@
 """Run a coding agent in a container. docs/adapters.md is the contract between
 storymill and an adapter."""
 
+import json
 import os
 import shutil
 import subprocess
@@ -10,6 +11,7 @@ from pathlib import Path
 
 from storymill.git import write_patch
 from storymill.prompts import agent_prompt
+from storymill.results import RESULTS
 from storymill.task import Task
 
 IMAGE = (
@@ -25,6 +27,9 @@ class Adapter:
 
 
 ADAPTERS = {
+    "claude-code": Adapter(
+        Path(__file__).parent / "claude_code.py", env=("ANTHROPIC_API_KEY",)
+    ),
     "fake": Adapter(
         Path(__file__).parent / "fake.py",
         env=("STORYMILL_FAKE_VERDICT", "STORYMILL_FAKE_EARLIER"),
@@ -43,6 +48,8 @@ def run_agent(task: Task, skills: Path, checkout: Path, out: Path) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         prompt = Path(tmp, "prompt.md")
         prompt.write_text(agent_prompt(task, [inside / "skills" / n for n in names]))
+        schema = Path(tmp, "schema.json")
+        schema.write_text(json.dumps(RESULTS[task.role].model_json_schema()))
         # The agent can change .git, and git runs commands named in its config.
         git_dir = Path(tmp, "git")
         shutil.copytree(checkout / ".git", git_dir, symlinks=True)
@@ -52,6 +59,7 @@ def run_agent(task: Task, skills: Path, checkout: Path, out: Path) -> None:
 
         read_only = {
             prompt: inside / "prompt.md",
+            schema: inside / "schema.json",
             adapter.script: inside / "adapter.py",
         }
         writable = {agent_out: inside / "out", home: Path("/home/agent")}
@@ -61,7 +69,9 @@ def run_agent(task: Task, skills: Path, checkout: Path, out: Path) -> None:
         env = {
             "HOME": "/home/agent",
             "STORYMILL_ROLE": task.role,
+            "STORYMILL_MODEL": task.model,
             "STORYMILL_PROMPT": str(inside / "prompt.md"),
+            "STORYMILL_SCHEMA": str(inside / "schema.json"),
             "STORYMILL_OUT": str(inside / "out"),
         }
         subprocess.run(

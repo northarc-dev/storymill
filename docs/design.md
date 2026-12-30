@@ -36,7 +36,7 @@ If no agent is needed, only `decide` runs.
 
 ### Not built yet
 
-This document describes v1 as planned. Still missing: real agents (Claude Code and opencode adapters, max-turns), the Project Status mirror, the summary comment per step, and the issue form. Only the fake adapter exists. The implementation plan tracks progress.
+This document describes v1 as planned. Still missing: the opencode adapter, the Project Status mirror, the summary comment per step, and the issue form. The Claude Code adapter has not run with a real model yet, and the fake adapter is the default. The implementation plan tracks progress.
 
 ## Architecture
 
@@ -73,6 +73,7 @@ This document describes v1 as planned. Still missing: real agents (Claude Code a
 - Agents run in a container (`agents/__init__.py`), without root or capabilities. It has the checkout, the prompt, the skills, an output folder and an empty home folder, and only the environment variables its adapter names. The network is open in v1.
   - The checkout is read-only for the reviewer. Its adapter must also give it read-only tools and load no skills or settings from the PR's checkout.
   - The patch is made with a copy of `.git` from before the run, since the agent can change git's config and git runs commands named there.
+  - The adapter downloads its agent's binary on every run and checks it against a pinned checksum.
   - The image is `node:24-trixie`, pinned by digest: it has git, Python, Node and a C compiler. A project that needs other tools must let the agent install them without root.
 - Before the agent's output leaves its job, gitleaks scans the result and every line the patch adds. A hit fails the run and names only the rule. The job must do this itself: the output travels as a workflow artifact, which anyone can download from a public repo. It catches accidents, not an agent that hides a secret on purpose, and it does not look inside binary files.
 - Error messages never echo agent text.
