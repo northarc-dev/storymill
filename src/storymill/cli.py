@@ -2,7 +2,7 @@ import argparse
 import os
 from pathlib import Path
 
-from storymill.agents import RESULT, run_agent
+from storymill.agents import PATCH, RESULT, run_agent
 from storymill.config import load_config
 from storymill.finish import finish
 from storymill.forge.github import GitHubForge
@@ -10,6 +10,7 @@ from storymill.git import git
 from storymill.on_event import on_event
 from storymill.results import ReviewResult
 from storymill.review import post_review
+from storymill.secret_scan import scan
 from storymill.skills import copy_skills
 from storymill.task import Task
 
@@ -40,9 +41,10 @@ def cmd_on_event(args: argparse.Namespace) -> None:
 
 
 def cmd_run_agent(args: argparse.Namespace) -> None:
-    # glob, not iterdir: the handover between jobs drops an empty folder.
-    skills = sorted((args.task / SKILLS).glob("*"))
-    run_agent(read_task(args.task), skills, Path.cwd(), args.out)
+    run_agent(read_task(args.task), args.task / SKILLS, Path.cwd(), args.out)
+    # Here and not in finish: the output leaves this job as a workflow artifact,
+    # which anyone can download from a public repo.
+    scan((args.out / RESULT).read_bytes(), (args.out / PATCH).read_bytes())
 
 
 def cmd_finish(args: argparse.Namespace) -> None:

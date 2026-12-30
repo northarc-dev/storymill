@@ -29,14 +29,14 @@ Every run has up to three jobs, each on its own machine:
 | Job | Does | Has App tokens |
 |---|---|---|
 | `decide` | Reads the event and state. Sets labels and comments, or writes a task (`task.json`: role, commit, prompt; plus the skills). | Yes |
-| `agent` | Runs the agent on a checkout of that commit. Leaves `result.json` and a patch. | No |
-| `finish` | Checks the result. Pushes the patch and opens the PR, or closes settled threads and posts the review. | Yes |
+| `agent` | Runs the agent in a container on a checkout of that commit. Scans what it leaves: `result.json` and a patch. | No |
+| `finish` | Validates the result. Pushes the patch and opens the PR, or closes settled threads and posts the review. | Yes |
 
 If no agent is needed, only `decide` runs.
 
 ### Not built yet
 
-This document describes v1 as planned. Still missing: real agents (Claude Code and opencode adapters, max-turns), containers, the secret scan, the Project Status mirror, the summary comment per step, and the issue form. Only the fake adapter exists. The implementation plan tracks progress.
+This document describes v1 as planned. Still missing: real agents (Claude Code and opencode adapters, max-turns), the Project Status mirror, the summary comment per step, and the issue form. Only the fake adapter exists. The implementation plan tracks progress.
 
 ## Architecture
 
@@ -70,8 +70,13 @@ This document describes v1 as planned. Still missing: real agents (Claude Code a
 - Two GitHub Apps. The writer App (`northarc-storymill`) opens PRs, pushes, labels and comments. The reviewer App (`northarc-storymill-reviewer`) only posts reviews: GitHub refuses approve and request-changes from a PR's own author, Apps included (tested 2026-12-21). `GITHUB_TOKEN` was rejected as the reviewer: its reviews start no workflows, it cannot approve unless a repo setting lets every workflow approve, and any workflow in the repo shares its identity. The reviewer App also cannot push code. The writer App replies to and resolves settled threads: `resolveReviewThread` reportedly needs `contents: write`, which the reviewer App must not have (the writer App doing it: tested 2026-12-29). The Project board is org-owned so the writer App can write to it.
 - A single identity (`GITHUB_TOKEN`, `COMMENT` reviews with the verdict as text) works for a review-only bot, where a human acts on the review. Here the review must trigger the fixer, so it stays a second App.
 - The agent step's environment holds only its provider API key, and the checkout uses `persist-credentials: false`. The agent has its own job, between a job that decides and one that finishes: steps share a machine, so an agent could plant a git hook that a later step runs with a token in its environment. Only a patch and `result.json` leave the agent's job; the finish job applies them to a fresh checkout and does every GitHub write with the App tokens.
-- Agents run in a container: the reviewer read-only with read-only tools, the harness's restricted mode, and no skills or settings loaded from the PR's checkout, the implementer and fixer with write access to the checkout only. Agent output gets a secret scan before anything is posted, and error messages never echo agent text.
-- Workflows set `permissions: {}` at the top and grant per job. Actions are pinned to commit SHAs, and the agent binary to a version and checksum.
+- Agents run in a container (`agents/__init__.py`), without root or capabilities. It has the checkout, the prompt, the skills, an output folder and an empty home folder, and only the environment variables its adapter names. The network is open in v1.
+  - The checkout is read-only for the reviewer. Its adapter must also give it read-only tools and load no skills or settings from the PR's checkout.
+  - The patch is made with a copy of `.git` from before the run, since the agent can change git's config and git runs commands named there.
+  - The image is `node:24-trixie`, pinned by digest: it has git, Python, Node and a C compiler. A project that needs other tools must let the agent install them without root.
+- Before the agent's output leaves its job, gitleaks scans the result and every line the patch adds. A hit fails the run and names only the rule. The job must do this itself: the output travels as a workflow artifact, which anyone can download from a public repo. It catches accidents, not an agent that hides a secret on purpose, and it does not look inside binary files.
+- Error messages never echo agent text.
+- Workflows set `permissions: {}` at the top and grant per job. Actions are pinned to commit SHAs, container images to digests, and agent binaries to a version and checksum.
 - Only users with write access can start or steer the loop. Comments from strangers are a prompt-injection risk.
 - `on-event` is state-driven and idempotent: the event only wakes it up, and `decide` reads current PR state (labels, reviews, CI, round count), so late or repeated events are harmless. Events wait in a queue (`queue: max`), since a dropped `/storymill fix` comment would be lost. The config is always read from the default branch.
 - The CLI only pushes to `agent/*` branches, as a second guard behind the target repo's own rules.
@@ -80,6 +85,7 @@ This document describes v1 as planned. Still missing: real agents (Claude Code a
 ## Testing
 
 - Unit tests on `core/` with recorded GitHub event payloads and `FakeForge`.
+- Container tests run the fake agent and gitleaks in Docker. They are skipped on a machine where Docker is not running, but never in CI.
 - End-to-end tests on a toy repo with the fake adapter, so no LLM cost. Real models run only when dogfooding on storymill.
 
 ## Platform facts this design relies on (checked 2026-12-20)
@@ -91,4 +97,4 @@ This document describes v1 as planned. Still missing: real agents (Claude Code a
 
 ## After v1
 
-Refiner agent (next priority), auto-picking the next Ready item, parallel tasks, optional auto-merge, budget tracking, network lockdown for agents, a second forge. Smaller review ideas are listed under Later in the implementation plan.
+Refiner agent (next priority), auto-picking the next Ready item, parallel tasks, optional auto-merge, budget tracking, network lockdown for agents, a second forge. Smaller ideas are listed under Later in the implementation plan.

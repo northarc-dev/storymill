@@ -73,7 +73,8 @@ Check off steps here as they land, so the next session knows where to resume.
 - [x] Step 15: fix rounds on an agent PR.
 - [x] Step 16: `storymill on-event` replaces the `implement` and `fix` commands; `loop.yml` runs decide, agent and finish as separate jobs. Tested in the sandbox 2026-12-29 with the fake adapter: approve, always-block up to the cap, `/storymill fix`, and settling threads.
 - [x] Steps 17-18: recorded payloads in `tests/payloads`; sandbox runs on 2026-12-29 covered red CI, busy, a human change request and the round cap. The sandbox CI is red until a fix has run; the repo variable `STORYMILL_FAKE_VERDICT=block` makes the reviewer always block. Phase 2 is done.
-- [x] Step 19: fixed prompts in `prompts.py`, built-in skills in `src/storymill/skills`, `roles.<role>.skills`, adapter contract in `docs/adapters.md`. Real agents have not used them yet. Next: step 20.
+- [x] Step 19: fixed prompts in `prompts.py`, built-in skills in `src/storymill/skills`, `roles.<role>.skills`, adapter contract in `docs/adapters.md`. Real agents have not used them yet.
+- [x] Step 20: agents run in a container (read-only checkout for the reviewer, named variables only), gitleaks scans their output, images pinned by digest. Left for steps 21-22, since they depend on the harness: read-only tools, no settings from the checkout, and pinning the agent binary. Next: step 21.
 
 ## Later (after v1)
 
@@ -83,3 +84,4 @@ Check off steps here as they land, so the next session knows where to resume.
 - Skip draft PRs.
 - Record model, turns and cost per agent run (feeds step 25).
 - If GitHub rejects a review with 422, retry with every finding in the body.
+- An `image` setting in `.storymill/config.yml`, so a project with another toolchain (Go, Rust) brings its own container image instead of installing tools on every run. Read from the default branch only and pinned by digest; it must contain what the adapters need (Python, git).
