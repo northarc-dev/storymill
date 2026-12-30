@@ -84,3 +84,4 @@ Check off steps here as they land, so the next session knows where to resume.
 - Skip draft PRs.
 - Record model, turns and cost per agent run (feeds step 25).
 - If GitHub rejects a review with 422, retry with every finding in the body.
+- An `image` setting in `.storymill/config.yml`, so a project with another toolchain (Go, Rust) brings its own container image instead of installing tools on every run. Read from the default branch only and pinned by digest; it must contain what the adapters need (Python, git).

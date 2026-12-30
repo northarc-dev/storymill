@@ -97,4 +97,4 @@ This document describes v1 as planned. Still missing: real agents (Claude Code a
 
 ## After v1
 
-Refiner agent (next priority), auto-picking the next Ready item, parallel tasks, optional auto-merge, budget tracking, network lockdown for agents, a second forge. Smaller review ideas are listed under Later in the implementation plan.
+Refiner agent (next priority), auto-picking the next Ready item, parallel tasks, optional auto-merge, budget tracking, network lockdown for agents, a second forge. Smaller ideas are listed under Later in the implementation plan.
