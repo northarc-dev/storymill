@@ -40,6 +40,7 @@ def run(remote, checkout, tmp_path):
             branch=branch,
             sha=git(remote, "rev-parse", start).strip(),
             harness="fake",
+            model="",
             prompt="Do the thing.",
             earlier=earlier,
         )

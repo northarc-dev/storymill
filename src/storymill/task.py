@@ -16,5 +16,6 @@ class Task(BaseModel):
     branch: str
     sha: str  # the commit the agent starts from
     harness: str
+    model: str  # empty: the harness picks
     prompt: str
     earlier: tuple[EarlierFinding, ...] = ()

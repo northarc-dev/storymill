@@ -61,6 +61,7 @@ def task(role):
         branch="agent/7-add-thing",
         sha="sha",
         harness="fake",
+        model="",
         prompt="Do the thing.",
     )
 
