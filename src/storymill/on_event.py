@@ -48,6 +48,7 @@ def _create_task(action: Action, forge: Forge, config: Config, base: str) -> Tas
                 branch=branch_name(issue, title),
                 sha=base,
                 harness=config.roles["implement"].harness,
+                model=config.roles["implement"].model,
                 prompt=implement_prompt(issue, title, body),
             )
         case Review(pr):
@@ -61,6 +62,7 @@ def _create_task(action: Action, forge: Forge, config: Config, base: str) -> Tas
                 branch=branch,
                 sha=sha,
                 harness=config.roles["review"].harness,
+                model=config.roles["review"].model,
                 prompt=review_prompt(
                     pr, title, body, _issue_behind(branch, forge), base, earlier
                 ),
@@ -75,6 +77,7 @@ def _create_task(action: Action, forge: Forge, config: Config, base: str) -> Tas
                 branch=branch,
                 sha=sha,
                 harness=config.roles["fix"].harness,
+                model=config.roles["fix"].model,
                 prompt=fix_prompt(action, _issue_behind(branch, forge), forge),
             )
         case _:

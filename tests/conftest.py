@@ -5,7 +5,9 @@ from pathlib import Path
 
 import pytest
 
+from storymill import agents
 from storymill.git import git
+from storymill.task import Task
 
 
 def docker_runs():
@@ -50,3 +52,27 @@ def checkout(tmp_path, remote):
         return path
 
     return create
+
+
+@pytest.fixture
+def run_adapter(checkout, tmp_path, monkeypatch):
+    """Run an adapter in a container on main; return its output folder and
+    checkout."""
+
+    def run(role, adapter, model="", skills=tmp_path / "no-skills"):
+        monkeypatch.setitem(agents.ADAPTERS, "under-test", adapter)
+        work, out = checkout("main"), tmp_path / "out"
+        task = Task(
+            role=role,
+            number=7,
+            title="Add thing",
+            branch="agent/7-add-thing",
+            sha=git(work, "rev-parse", "HEAD").strip(),
+            harness="under-test",
+            model=model,
+            prompt="Do the thing.",
+        )
+        agents.run_agent(task, skills, work, out)
+        return out, work
+
+    return run

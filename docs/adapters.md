@@ -1,6 +1,6 @@
 # Writing a harness adapter
 
-An adapter runs one coding agent (Claude Code, opencode, ...) for storymill. It is a Python script, listed under a name in `ADAPTERS` in `src/storymill/agents/__init__.py` with the environment variables it needs, such as an API key. A repo picks it with `roles.<role>.harness` in its config. `agents/fake.py` is the smallest example.
+An adapter runs one coding agent (Claude Code, opencode, ...) for storymill. It is a Python script, listed under a name in `ADAPTERS` in `src/storymill/agents/__init__.py` with the environment variables it needs, such as an API key. A repo picks it with `roles.<role>.harness` in its config. `agents/fake.py` is the smallest example, `agents/claude_code.py` a real one.
 
 The script runs inside the agent's container with the image's `python3`, so it can only use the standard library.
 
@@ -12,6 +12,8 @@ The working directory is a git checkout of the commit to work on, read-only for 
 |---|---|
 | `STORYMILL_ROLE` | `implement`, `review` or `fix` |
 | `STORYMILL_PROMPT` | Path of the prompt file. It is complete: rules, role, skills to read, task and result format. Pass it on unchanged. |
+| `STORYMILL_SCHEMA` | Path of the JSON Schema for the result, the same as in the prompt |
+| `STORYMILL_MODEL` | `roles.<role>.model` from the config; empty means the harness picks |
 | `STORYMILL_OUT` | Folder for the result, outside the checkout |
 | `HOME` | An empty folder the agent may write to |
 
@@ -19,7 +21,7 @@ The prompt names the skill files by absolute path, outside the checkout. The har
 
 ## What the adapter leaves behind
 
-- **`$STORYMILL_OUT/result.json`**: the JSON object the prompt asks for. The agent ends its answer with it, so the adapter saves it; the reviewer cannot write files itself. The models are in `src/storymill/results.py`. If the harness can enforce a JSON Schema, use it.
+- **`$STORYMILL_OUT/result.json`**: the JSON object the prompt asks for. The agent ends its answer with it, so the adapter saves it; the reviewer cannot write files itself. The models are in `src/storymill/results.py`. If the harness can enforce a JSON Schema, give it `$STORYMILL_SCHEMA`.
 - **Edits in the checkout**, for `implement` and `fix`. storymill turns them into one commit, so the agent does not have to commit. A reviewer cannot edit.
 - **Exit code 0.** Anything else fails the run, and nothing is pushed or posted.
 
@@ -32,3 +34,9 @@ storymill treats all of it as untrusted: it scans it for secrets, validates the 
 - The agent's binary is pinned to a version and checksum.
 - For `review`, the agent has read-only tools and loads no skills, settings or instructions from the checkout. The checkout is the PR under review, so its author could otherwise steer the reviewer.
 - It lists no secret other than the provider's API key.
+
+## Claude Code
+
+`harness: claude-code` needs `ANTHROPIC_API_KEY`. To move to another version, change `VERSION` and the checksums in `agents/claude_code.py`: they are in `https://downloads.claude.ai/claude-code-releases/<version>/manifest.json`, which is [signed](https://code.claude.com/docs/en/setup). `tests/test_claude_code.py` runs the pinned version against a scripted API, so it shows whether a new version still keeps the checkout's settings out.
+
+The agent's shell commands can read the API key. Claude Code can hide it (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`), but only with bubblewrap, which the image does not have. Use a key with a low spend limit.

@@ -72,11 +72,11 @@ def test_event_about_no_issue_or_pr_does_nothing():
     assert on_event(Event("ci", "bot"), FakeForge(), Config(), "basesha") is None
 
 
-def test_each_role_uses_its_own_harness():
-    config = Config(roles={"review": Role(harness="other")})
+def test_each_role_uses_its_own_harness_and_model():
+    config = Config(roles={"review": Role(harness="other", model="m")})
     forge = FakeForge(prs={9: PR}, heads={9: HEAD})
     task = on_event(WAKE, forge, config, "basesha")
-    assert task and task.harness == "other"
+    assert task and (task.harness, task.model) == ("other", "m")
 
 
 @pytest.mark.parametrize(

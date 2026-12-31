@@ -95,6 +95,7 @@ jobs:
           name: task
           path: ${{ runner.temp }}/task
       - env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           STORYMILL_FAKE_VERDICT: ${{ vars.STORYMILL_FAKE_VERDICT }}
           STORYMILL_FAKE_EARLIER: ${{ vars.STORYMILL_FAKE_EARLIER }}
         run: >

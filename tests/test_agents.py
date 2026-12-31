@@ -2,40 +2,26 @@ import json
 
 import pytest
 
-from storymill import agents
-from storymill.agents import PATCH, RESULT, Adapter, run_agent
-from storymill.git import git
+from storymill.agents import ADAPTERS, PATCH, RESULT, Adapter
 from storymill.results import EarlierStatus, ReviewResult
-from storymill.task import Task
 
 pytestmark = pytest.mark.docker
 
 
 @pytest.fixture
-def run(remote, checkout, tmp_path, monkeypatch):
-    """Run an adapter in a container; return its output folder and checkout."""
+def run(run_adapter, tmp_path):
+    """Run the fake adapter, or one made of `script`."""
 
-    def run(role, script=None, env=(), skills=tmp_path / "no-skills"):
-        if script:
-            path = tmp_path / "scripted.py"
-            path.write_text(
-                "import os, pathlib, subprocess\n"
-                "out = pathlib.Path(os.environ['STORYMILL_OUT'])\n"
-                "(out / 'result.json').write_text('{}')\n" + script
-            )
-            monkeypatch.setitem(agents.ADAPTERS, "scripted", Adapter(path, env))
-        task = Task(
-            role=role,
-            number=7,
-            title="Add thing",
-            branch="agent/7-add-thing",
-            sha=git(remote, "rev-parse", "main").strip(),
-            harness="scripted" if script else "fake",
-            prompt="Do the thing.",
+    def run(role, script=None, env=(), **kwargs):
+        if not script:
+            return run_adapter(role, ADAPTERS["fake"], **kwargs)
+        path = tmp_path / "scripted.py"
+        path.write_text(
+            "import os, pathlib, subprocess\n"
+            "out = pathlib.Path(os.environ['STORYMILL_OUT'])\n"
+            "(out / 'result.json').write_text('{}')\n" + script
         )
-        work, out = checkout(task.sha), tmp_path / "out"
-        run_agent(task, skills, work, out)
-        return out, work
+        return run_adapter(role, Adapter(path, env), **kwargs)
 
     return run
 
