@@ -12,10 +12,15 @@ class SecretFound(ValueError):
     pass
 
 
-def scan(result: bytes, patch: bytes) -> None:
-    """Raise if the result or a line the patch adds looks like it has a secret.
-    Other lines were in the repo before."""
+def scan(result: bytes, patch: bytes, known: dict[str, str]) -> None:
+    """Raise if the result or a line the patch adds has one of the `known` secrets,
+    given by name, or looks like it has another. Other lines were in the repo
+    before."""
     added = [line for line in patch.split(b"\n") if line.startswith(b"+")]
+    output = b"\n".join([result, *added])
+    for name, value in known.items():
+        if value and value.encode() in output:
+            raise SecretFound(f"the agent's output contains {name}")
     process = subprocess.run(
         [
             *("docker", "run", "--rm", "-i", "--network", "none", GITLEAKS, "stdin"),
@@ -24,7 +29,7 @@ def scan(result: bytes, patch: bytes) -> None:
             *("--exit-code", str(FOUND)),
             *("--report-format", "json", "--report-path", "-"),
         ],
-        input=b"\n".join([result, *added]),
+        input=output,
         check=False,
         stdout=subprocess.PIPE,
     )

@@ -55,10 +55,21 @@ gh secret set STORYMILL_APP_CLIENT_ID -R $REPO --body <writer client id>
 gh secret set STORYMILL_APP_KEY -R $REPO < path/to/writer-key.pem
 gh secret set STORYMILL_REVIEWER_CLIENT_ID -R $REPO --body <reviewer client id>
 gh secret set STORYMILL_REVIEWER_KEY -R $REPO < path/to/reviewer-key.pem
-gh secret set ANTHROPIC_API_KEY -R $REPO # only for harness: claude-code; asks for the value
 ```
 
-The agent can read `ANTHROPIC_API_KEY`, so use a separate key with a low spend limit.
+For `harness: claude-code`, also add one of these. Each command asks for the value:
+
+```
+gh secret set CLAUDE_CODE_OAUTH_TOKEN -R $REPO # Claude subscription: a token from `claude setup-token`
+gh secret set ANTHROPIC_API_KEY -R $REPO # or pay per use: a key from the Claude Console
+```
+
+If both are set, the API key is used. The two can have different default models, so set `model` in the config if it matters.
+
+The agent can read this secret, and a malicious issue, file or package could make it send the secret away:
+
+- Use the subscription token only in private repos where you trust everyone who can write issues, comments and code. It works for a year and uses up the limits of the person who made it.
+- Use a separate API key with a low spend limit.
 
 Keep the `.pem` files in a password manager, not on disk: the next repo needs them too. A lost key can be replaced on the App's settings page.
 

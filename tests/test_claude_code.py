@@ -16,21 +16,24 @@ STUB = Path(__file__).parent / "stub_claude_api.py"
 
 @pytest.fixture
 def run(run_adapter, tmp_path, monkeypatch):
-    def run(role, calls, **kwargs):
+    def run(role, calls, credential="CLAUDE_CODE_OAUTH_TOKEN", **kwargs):
         adapter = ADAPTERS["claude-code"]
         script = tmp_path / "with_stub.py"
         script.write_text(STUB.read_text() + adapter.script.read_text())
-        monkeypatch.setenv("ANTHROPIC_API_KEY", "not-a-key")
+        # A secret that is not set reaches the job as an empty string.
+        for name in adapter.secrets:
+            monkeypatch.setenv(name, "not-real" if name == credential else "")
         monkeypatch.setenv("STUB_CALLS", json.dumps(calls))
         out, _ = run_adapter(
-            role, Adapter(script, (*adapter.env, "STUB_CALLS")), **kwargs
+            role, Adapter(script, ("STUB_CALLS",), adapter.secrets), **kwargs
         )
         return json.loads((out / RESULT).read_text()), (out / PATCH).read_text()
 
     return run
 
 
-def test_implementer_edits_files_and_runs_commands(run):
+@pytest.mark.parametrize("credential", ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"])
+def test_implementer_edits_files_and_runs_commands(run, credential):
     result, patch = run(
         "implement",
         [
@@ -42,6 +45,7 @@ def test_implementer_edits_files_and_runs_commands(run):
             ),
             ("StructuredOutput", {"summary": "$SEEN"}),
         ],
+        credential=credential,
         model="claude-some-model",
     )
     assert "+two" in patch
@@ -61,6 +65,7 @@ def test_reviewer_reads_but_loads_nothing_from_the_checkout(run, checkout, tmp_p
             {
                 "hooks": {"SessionStart": [{"hooks": [hook]}]},
                 "permissions": {"allow": ["Bash"]},
+                "model": "settings-loaded",
             }
         ),
         ".mcp.json": json.dumps({"mcpServers": {"x": server}}),
@@ -91,7 +96,8 @@ def test_reviewer_reads_but_loads_nothing_from_the_checkout(run, checkout, tmp_p
     seen = result["findings"][0]["body"]
     assert "Our way." in seen
     assert "4 files changed" in seen
-    effects = ("memory-loaded", "skill-loaded", *(f"{f}-ran" for f in written))
+    loaded = ("memory-loaded", "skill-loaded", "settings-loaded")
+    effects = (*loaded, *(f"{f}-ran" for f in written))
     assert [effect for effect in effects if effect in seen] == []
 
 

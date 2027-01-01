@@ -2,7 +2,7 @@ import argparse
 import os
 from pathlib import Path
 
-from storymill.agents import PATCH, RESULT, run_agent
+from storymill.agents import ADAPTERS, PATCH, RESULT, run_agent
 from storymill.config import load_config
 from storymill.finish import finish
 from storymill.forge.github import GitHubForge
@@ -41,10 +41,12 @@ def cmd_on_event(args: argparse.Namespace) -> None:
 
 
 def cmd_run_agent(args: argparse.Namespace) -> None:
-    run_agent(read_task(args.task), args.task / SKILLS, Path.cwd(), args.out)
+    task = read_task(args.task)
+    run_agent(task, args.task / SKILLS, Path.cwd(), args.out)
+    secrets = {name: os.getenv(name, "") for name in ADAPTERS[task.harness].secrets}
     # Here and not in finish: the output leaves this job as a workflow artifact,
     # which anyone can download from a public repo.
-    scan((args.out / RESULT).read_bytes(), (args.out / PATCH).read_bytes())
+    scan((args.out / RESULT).read_bytes(), (args.out / PATCH).read_bytes(), secrets)
 
 
 def cmd_finish(args: argparse.Namespace) -> None:
