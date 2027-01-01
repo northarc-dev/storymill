@@ -28,7 +28,8 @@ class Adapter:
 
 ADAPTERS = {
     "claude-code": Adapter(
-        Path(__file__).parent / "claude_code.py", env=("ANTHROPIC_API_KEY",)
+        Path(__file__).parent / "claude_code.py",
+        env=("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"),
     ),
     "fake": Adapter(
         Path(__file__).parent / "fake.py",

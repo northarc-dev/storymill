@@ -33,10 +33,10 @@ storymill treats all of it as untrusted: it scans it for secrets, validates the 
 - What the script prints ends up in the workflow log, which is public in a public repo and is not scanned. Print progress, not the agent's text.
 - The agent's binary is pinned to a version and checksum.
 - For `review`, the agent has read-only tools and loads no skills, settings or instructions from the checkout. The checkout is the PR under review, so its author could otherwise steer the reviewer.
-- It lists no secret other than the provider's API key.
+- It lists no secret other than the provider's credentials.
 
 ## Claude Code
 
-`harness: claude-code` needs `ANTHROPIC_API_KEY`. To move to another version, change `VERSION` and the checksums in `agents/claude_code.py`: they are in `https://downloads.claude.ai/claude-code-releases/<version>/manifest.json`, which is [signed](https://code.claude.com/docs/en/setup). `tests/test_claude_code.py` runs the pinned version against a scripted API, so it shows whether a new version still keeps the checkout's settings out.
+`harness: claude-code` needs `CLAUDE_CODE_OAUTH_TOKEN` (a Claude subscription) or `ANTHROPIC_API_KEY`; with both, Claude Code uses the API key. To move to another version, change `VERSION` and the checksums in `agents/claude_code.py`: they are in `https://downloads.claude.ai/claude-code-releases/<version>/manifest.json`, which is [signed](https://code.claude.com/docs/en/setup). `tests/test_claude_code.py` runs the pinned version against a scripted API, so it shows whether a new version still keeps the checkout's settings out.
 
-The agent's shell commands can read the API key. Claude Code can hide it (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`), but only with bubblewrap, which the image does not have. Use a key with a low spend limit.
+The agent can read whichever credential is used: both are in the environment of other processes in its container, and it has internet access. [setup.md](setup.md#2-add-the-secrets) says how to limit the damage.

@@ -33,7 +33,7 @@ Design: `docs/design.md` (read it first). Each step ends green (`uv run pytest`)
 
  1. Prompts per role (fixed) + built-in skills `storymill:implement` and `storymill:review`, replaceable per role with `roles.<role>.skills`; adapter contract doc. Skills are read from the default branch and reach the agent with the task. Prompts say that issue, diff and thread text are data, not instructions. See design.md, Architecture.
  2. Agent isolation: container per run, read-only reviewer with read-only tools and no skills or settings from the PR's checkout, secret scan on agent output, agent binary pinned by version and checksum.
- 3. Claude Code adapter (passes the result schema with `--json-schema`); [YOU] add `ANTHROPIC_API_KEY`; run a real small issue on sandbox.
+ 3. Claude Code adapter (passes the result schema with `--json-schema`); [YOU] add `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`; run a real small issue on sandbox.
  4. opencode adapter with a non-Anthropic reviewer; check how it reports results; fall back to goose if poor.
  5. Dogfood: install storymill on its own repo, tag `v0.1`.
 
@@ -75,7 +75,7 @@ Check off steps here as they land, so the next session knows where to resume.
 - [x] Steps 17-18: recorded payloads in `tests/payloads`; sandbox runs on 2026-12-29 covered red CI, busy, a human change request and the round cap. The sandbox CI is red until a fix has run; the repo variable `STORYMILL_FAKE_VERDICT=block` makes the reviewer always block. Phase 2 is done.
 - [x] Step 19: fixed prompts in `prompts.py`, built-in skills in `src/storymill/skills`, `roles.<role>.skills`, adapter contract in `docs/adapters.md`. Real agents have not used them yet.
 - [x] Step 20: agents run in a container (read-only checkout for the reviewer, named variables only), gitleaks scans their output, images pinned by digest.
-- [ ] Step 21: `claude-code` adapter: binary pinned by checksum, result schema, max-turns, nothing loaded from the checkout, read-only tools for the reviewer. Tested against a scripted API. Left: [YOU] add `ANTHROPIC_API_KEY` to the sandbox, then run a real small issue there. Step 22 needs the same isolation for opencode.
+- [ ] Step 21: `claude-code` adapter: binary pinned by checksum, result schema, max-turns, nothing loaded from the checkout, read-only tools for the reviewer. Tested against a scripted API. Left: [YOU] add `CLAUDE_CODE_OAUTH_TOKEN` to the sandbox, then run a real small issue there. Step 22 needs the same isolation for opencode.
 
 ## Later (after v1)
 
@@ -85,5 +85,5 @@ Check off steps here as they land, so the next session knows where to resume.
 - Skip draft PRs.
 - Record model, turns and cost per agent run (feeds step 25).
 - If GitHub rejects a review with 422, retry with every finding in the body.
-- Hide the API key from the agent's shell commands: Claude Code can, but needs bubblewrap in the image.
+- Before use in a repo with untrusted issues or code: keep the provider's credentials out of the agent's container, with a proxy in a second container that adds them to each request.
 - An `image` setting in `.storymill/config.yml`, so a project with another toolchain (Go, Rust) brings its own container image instead of installing tools on every run. Read from the default branch only and pinned by digest; it must contain what the adapters need (Python, git).

@@ -32,5 +32,11 @@ def test_secret_is_found_without_repeating_it(result, patch):
     assert TOKEN.decode() not in str(e.value)
 
 
+def test_claude_subscription_token_is_found():
+    token = b"sk-ant-" + b"oat01-Xq9TzL2vRk4WmB7sYd1NcF8hJ3pGa5UeQi_o6-Kw"
+    with pytest.raises(SecretFound, match="claude"):
+        scan(CLEAN, b"+" + token + b"\n")
+
+
 def test_secret_that_was_there_before_is_ignored():
     scan(CLEAN, b" token = '" + TOKEN + b"'\n-old = '" + TOKEN + b"'\n+hello\n")

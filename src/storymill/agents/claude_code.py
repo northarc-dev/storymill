@@ -39,9 +39,10 @@ def command(claude: Path) -> list[str]:
         *(str(claude), "--print", "--output-format", "json"),
         *("--json-schema", Path(os.environ["STORYMILL_SCHEMA"]).read_text()),
         *("--max-turns", str(MAX_TURNS), "--no-session-persistence"),
-        # Together these keep out CLAUDE.md, skills, hooks, permissions and MCP
-        # servers from the checkout.
-        *("--bare", "--setting-sources", "", "--strict-mcp-config"),
+        # Together these keep out CLAUDE.md, skills, hooks, settings and MCP
+        # servers from the checkout. --bare would too, but it ignores
+        # CLAUDE_CODE_OAUTH_TOKEN.
+        *("--safe-mode", "--setting-sources", "", "--strict-mcp-config"),
     ]
     if model := os.environ["STORYMILL_MODEL"]:
         args += ["--model", model]
@@ -52,6 +53,7 @@ def command(claude: Path) -> list[str]:
         args += ["--tools", "Bash,Read", "--allowedTools", "Read"]
         args += ["--permission-mode", "dontAsk"]
     else:
+        args += ["--tools", "Bash,Edit,Read,Write"]
         args += ["--permission-mode", "bypassPermissions"]
     return args
 
