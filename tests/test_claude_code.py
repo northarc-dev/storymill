@@ -21,11 +21,11 @@ def run(run_adapter, tmp_path, monkeypatch):
         script = tmp_path / "with_stub.py"
         script.write_text(STUB.read_text() + adapter.script.read_text())
         # A secret that is not set reaches the job as an empty string.
-        for name in adapter.env:
+        for name in adapter.secrets:
             monkeypatch.setenv(name, "not-real" if name == credential else "")
         monkeypatch.setenv("STUB_CALLS", json.dumps(calls))
         out, _ = run_adapter(
-            role, Adapter(script, (*adapter.env, "STUB_CALLS")), **kwargs
+            role, Adapter(script, ("STUB_CALLS",), adapter.secrets), **kwargs
         )
         return json.loads((out / RESULT).read_text()), (out / PATCH).read_text()
 

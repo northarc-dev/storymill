@@ -1,6 +1,6 @@
 # Writing a harness adapter
 
-An adapter runs one coding agent (Claude Code, opencode, ...) for storymill. It is a Python script, listed under a name in `ADAPTERS` in `src/storymill/agents/__init__.py` with the environment variables it needs, such as an API key. A repo picks it with `roles.<role>.harness` in its config. `agents/fake.py` is the smallest example, `agents/claude_code.py` a real one.
+An adapter runs one coding agent (Claude Code, opencode, ...) for storymill. It is a Python script, listed under a name in `ADAPTERS` in `src/storymill/agents/__init__.py` with the environment variables it needs: `secrets`, such as an API key, and `env` for the rest. Each also has to be passed to the run-agent step in `.github/workflows/loop.yml`. A repo picks it with `roles.<role>.harness` in its config. `agents/fake.py` is the smallest example, `agents/claude_code.py` a real one.
 
 The script runs inside the agent's container with the image's `python3`, so it can only use the standard library.
 
@@ -25,7 +25,7 @@ The prompt names the skill files by absolute path, outside the checkout. The har
 - **Edits in the checkout**, for `implement` and `fix`. storymill turns them into one commit, so the agent does not have to commit. A reviewer cannot edit.
 - **Exit code 0.** Anything else fails the run, and nothing is pushed or posted.
 
-storymill treats all of it as untrusted: it scans it for secrets, validates the result, and applies the edits to a fresh checkout in another job.
+storymill treats all of it as untrusted: it scans it for the adapter's `secrets` and anything else that looks like a secret, validates the result, and applies the edits to a fresh checkout in another job.
 
 ## What the adapter must ensure
 
@@ -33,7 +33,7 @@ storymill treats all of it as untrusted: it scans it for secrets, validates the 
 - What the script prints ends up in the workflow log, which is public in a public repo and is not scanned. Print progress, not the agent's text.
 - The agent's binary is pinned to a version and checksum.
 - For `review`, the agent has read-only tools and loads no skills, settings or instructions from the checkout. The checkout is the PR under review, so its author could otherwise steer the reviewer.
-- It lists no secret other than the provider's credentials.
+- It lists no secret other than the provider's credentials, and lists those under `secrets`: the scan looks for their exact values.
 
 ## Claude Code
 

@@ -23,13 +23,15 @@ IMAGE = (
 @dataclass(frozen=True)
 class Adapter:
     script: Path  # run with the image's python3, so standard library only
-    env: tuple[str, ...]  # the only variables passed on from the job
+    # The only variables passed on from the job:
+    env: tuple[str, ...] = ()
+    secrets: tuple[str, ...] = ()  # must not show up in the agent's output
 
 
 ADAPTERS = {
     "claude-code": Adapter(
         Path(__file__).parent / "claude_code.py",
-        env=("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"),
+        secrets=("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"),
     ),
     "fake": Adapter(
         Path(__file__).parent / "fake.py",
@@ -89,7 +91,11 @@ def run_agent(task: Task, skills: Path, checkout: Path, out: Path) -> None:
                 ),
                 # Without a value docker reads it from its own environment, which
                 # keeps secrets off the command line.
-                *(arg for name in adapter.env for arg in ("-e", name)),
+                *(
+                    arg
+                    for name in adapter.env + adapter.secrets
+                    for arg in ("-e", name)
+                ),
                 *(IMAGE, "python3", str(inside / "adapter.py")),
             ],
             check=True,

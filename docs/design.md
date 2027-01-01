@@ -75,7 +75,7 @@ This document describes v1 as planned. Still missing: the opencode adapter, the 
   - The patch is made with a copy of `.git` from before the run, since the agent can change git's config and git runs commands named there.
   - The adapter downloads its agent's binary on every run and checks it against a pinned checksum.
   - The image is `node:24-trixie`, pinned by digest: it has git, Python, Node and a C compiler. A project that needs other tools must let the agent install them without root.
-- Before the agent's output leaves its job, gitleaks scans the result and every line the patch adds. A hit fails the run and names only the rule. The job must do this itself: the output travels as a workflow artifact, which anyone can download from a public repo. It catches accidents, not an agent that hides a secret on purpose, and it does not look inside binary files.
+- Before the agent's output leaves its job, storymill scans the result and every line the patch adds: for the exact values of the provider's credentials, and with gitleaks for anything else that looks like a secret. A hit fails the run and names only the variable or the rule. The job must do this itself: the output travels as a workflow artifact, which anyone can download from a public repo. It catches accidents, not an agent that hides a secret on purpose, and it does not look inside binary files.
 - Error messages never echo agent text.
 - Workflows set `permissions: {}` at the top and grant per job. Actions are pinned to commit SHAs, container images to digests, and agent binaries to a version and checksum.
 - Only users with write access can start or steer the loop. Comments from strangers are a prompt-injection risk.
