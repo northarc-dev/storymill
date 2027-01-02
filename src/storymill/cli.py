@@ -5,7 +5,7 @@ from pathlib import Path
 from storymill.agents import ADAPTERS, PATCH, RESULT, run_agent
 from storymill.config import load_config
 from storymill.finish import finish
-from storymill.forge.github import GitHubForge
+from storymill.forge.github import GitHubForge, ci_workflows
 from storymill.git import git
 from storymill.on_event import on_event
 from storymill.results import ReviewResult
@@ -26,7 +26,7 @@ def read_task(folder: Path) -> Task:
 def cmd_on_event(args: argparse.Namespace) -> None:
     checkout = Path.cwd()
     config = load_config(checkout)
-    forge = GitHubForge(args.repo, args.bot, args.reviewer, config.ci_workflows)
+    forge = GitHubForge(args.repo, args.bot, args.reviewer, ci_workflows(checkout))
     base = git(checkout, "rev-parse", "HEAD").strip()
     task = on_event(forge.read_event(), forge, config, base)
     if task:

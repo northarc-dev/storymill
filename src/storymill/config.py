@@ -36,7 +36,7 @@ def load_config(repo_root: Path) -> Config:
 
 def parse_config(data: dict) -> Config:
     _expect(data, dict, "config")
-    _known(data, {"round_cap", "labels", "ci", "roles", "project"}, "config")
+    _known(data, {"round_cap", "labels", "roles", "project"}, "config")
     config = Config()
     if "round_cap" in data:
         cap = data["round_cap"]
@@ -45,16 +45,6 @@ def parse_config(data: dict) -> Config:
         config = replace(config, round_cap=cap)
     if "labels" in data:
         config = replace(config, labels=_strings(data["labels"], Labels(), "labels"))
-    if "ci" in data:
-        ci = data["ci"]
-        _expect(ci, dict, "ci")
-        _known(ci, {"workflows"}, "ci")
-        workflows = ci.get("workflows") or []
-        if not isinstance(workflows, list) or not all(
-            isinstance(w, str) and w for w in workflows
-        ):
-            raise ConfigError("ci.workflows must be a list of workflow names")
-        config = replace(config, ci_workflows=tuple(workflows))
     if "roles" in data:
         roles = data["roles"]
         _expect(roles, dict, "roles")

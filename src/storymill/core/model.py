@@ -18,9 +18,9 @@ Verdict = Literal["approved", "changes_requested"]
 
 @dataclass(frozen=True)
 class Role:
-    # shortcut: fake until real adapters land in Phase 3; then the reviewer
-    # defaults to a different model family than the implementer.
-    harness: str = "fake"
+    # shortcut: one harness for every role; give the reviewer another model
+    # family once a second adapter exists.
+    harness: str = "claude-code"
     model: str = ""
     timeout_minutes: int = 30
     skills: tuple[str, ...] = ()  # built-in names or folders in the repo
@@ -38,7 +38,6 @@ def default_roles() -> dict[str, Role]:
 class Config:
     round_cap: int = 3
     labels: Labels = field(default_factory=Labels)
-    ci_workflows: tuple[str, ...] = ()  # empty: the repo has no CI
     roles: dict[str, Role] = field(default_factory=default_roles)
     project: str = ""  # Project board to mirror status to; empty: none
 
