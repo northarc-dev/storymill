@@ -72,10 +72,10 @@ Check off steps here as they land, so the next session knows where to resume.
 - [x] Step 14: `results.py`, earlier findings settled by status.
 - [x] Step 15: fix rounds on an agent PR.
 - [x] Step 16: `storymill on-event` replaces the `implement` and `fix` commands; `loop.yml` runs decide, agent and finish as separate jobs. Tested in the sandbox 2026-12-29 with the fake adapter: approve, always-block up to the cap, `/storymill fix`, and settling threads.
-- [x] Steps 17-18: recorded payloads in `tests/payloads`; sandbox runs on 2026-12-29 covered red CI, busy, a human change request and the round cap. The sandbox CI is red until a fix has run; the repo variable `STORYMILL_FAKE_VERDICT=block` makes the reviewer always block. Phase 2 is done.
-- [x] Step 19: fixed prompts in `prompts.py`, built-in skills in `src/storymill/skills`, `roles.<role>.skills`, adapter contract in `docs/adapters.md`. Real agents have not used them yet.
+- [x] Steps 17-18: recorded payloads in `tests/payloads`; sandbox runs on 2026-12-29 covered red CI, busy, a human change request and the round cap. The sandbox CI was red until a fix had run; the repo variable `STORYMILL_FAKE_VERDICT=block` makes the reviewer always block. Phase 2 is done.
+- [x] Step 19: fixed prompts in `prompts.py`, built-in skills in `src/storymill/skills`, `roles.<role>.skills`, adapter contract in `docs/adapters.md`.
 - [x] Step 20: agents run in a container (read-only checkout for the reviewer, named variables only), gitleaks scans their output, images pinned by digest.
-- [ ] Step 21: `claude-code` adapter: binary pinned by checksum, result schema, max-turns, nothing loaded from the checkout, read-only tools for the reviewer. Tested against a scripted API. Left: [YOU] add `CLAUDE_CODE_OAUTH_TOKEN` to the sandbox, then run a real small issue there. Step 22 needs the same isolation for opencode.
+- [x] Step 21: `claude-code` adapter: binary pinned by checksum, result schema, max-turns, nothing loaded from the checkout, read-only tools for the reviewer. Tested against a scripted API, and in the sandbox on 2027-01-02 with a real model: issue to approved PR, then a `/storymill fix` round and a second approval. Fixing red CI or a blocking review with a real model has not come up yet. The sandbox now uses the default harness and its CI runs ruff and ty, so it no longer starts red. Step 22 needs the same isolation for opencode.
 
 ## Later (after v1)
 

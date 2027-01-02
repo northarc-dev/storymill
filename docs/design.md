@@ -36,7 +36,7 @@ If no agent is needed, only `decide` runs.
 
 ### Not built yet
 
-This document describes v1 as planned. Still missing: the opencode adapter, the Project Status mirror, the summary comment per step, and the issue form. The Claude Code adapter has not run with a real model yet. The implementation plan tracks progress.
+This document describes v1 as planned. Still missing: the opencode adapter, the Project Status mirror, the summary comment per step, and the issue form. The implementation plan tracks progress.
 
 ## Architecture
 
