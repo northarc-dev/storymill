@@ -104,3 +104,11 @@ def test_reviewer_reads_but_loads_nothing_from_the_checkout(run, checkout, tmp_p
 def test_run_without_a_result_fails(run):
     with pytest.raises(subprocess.CalledProcessError):
         run("implement", [])
+
+
+def test_missing_credential_says_which_secrets_to_add(run, capfd):
+    with pytest.raises(subprocess.CalledProcessError):
+        run("implement", [], credential=None)
+    err = capfd.readouterr().err
+    assert "ANTHROPIC_API_KEY" in err
+    assert "CLAUDE_CODE_OAUTH_TOKEN" in err

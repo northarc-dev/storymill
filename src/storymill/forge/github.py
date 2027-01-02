@@ -3,7 +3,10 @@ import os
 import subprocess
 from collections.abc import Callable
 from functools import cache
+from pathlib import Path
 from urllib.parse import quote
+
+import yaml
 
 from storymill.core.model import (
     CiStatus,
@@ -55,6 +58,22 @@ def parse_event(name: str, payload: dict) -> Event:
         prs = payload["workflow_run"].get("pull_requests") or []
         return Event("ci", sender, prs[0]["number"] if prs else None)
     return Event("other", sender)
+
+
+def ci_workflows(checkout: Path) -> tuple[str, ...]:
+    """The workflows that the running workflow waits for in its `workflow_run`
+    trigger, as `checkout` has it. Empty: the repo has no CI."""
+    # owner/repo/.github/workflows/storymill.yml@refs/heads/main
+    workflow_ref = os.environ["GITHUB_WORKFLOW_REF"]
+    path = checkout / workflow_ref.split("@")[0].split("/", 2)[2]
+    if not path.exists():  # the PR that adds the workflow
+        return ()
+    # BaseLoader, because the others read the key `on` as True.
+    triggers = yaml.load(path.read_text(), Loader=yaml.BaseLoader)["on"]
+    if "workflow_run" not in triggers:
+        return ()
+    names = triggers["workflow_run"]["workflows"]
+    return (names,) if isinstance(names, str) else tuple(names)
 
 
 def latest_runs(runs: list[dict], workflows: tuple[str, ...]) -> dict[str, dict]:

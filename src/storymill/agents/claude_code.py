@@ -23,6 +23,7 @@ BUILDS = {
     ),
 }
 MAX_TURNS = 200
+CREDENTIALS = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
 
 
 def install(target: Path) -> None:
@@ -59,6 +60,8 @@ def command(claude: Path) -> list[str]:
 
 
 def main() -> None:
+    if not any(map(os.getenv, CREDENTIALS)):
+        sys.exit(f"Add one of these as a repo secret: {', '.join(CREDENTIALS)}.")
     claude = Path.home() / "claude"
     install(claude)
     with open(os.environ["STORYMILL_PROMPT"]) as prompt:

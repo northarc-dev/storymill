@@ -9,6 +9,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from storymill.agents import claude_code
 from storymill.git import write_patch
 from storymill.prompts import agent_prompt
 from storymill.results import RESULTS
@@ -31,7 +32,7 @@ class Adapter:
 ADAPTERS = {
     "claude-code": Adapter(
         Path(__file__).parent / "claude_code.py",
-        secrets=("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"),
+        secrets=claude_code.CREDENTIALS,
     ),
     "fake": Adapter(
         Path(__file__).parent / "fake.py",

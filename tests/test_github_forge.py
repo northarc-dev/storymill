@@ -3,6 +3,7 @@ import pytest
 from storymill.core.model import EarlierFinding, Reply
 from storymill.forge.github import (
     ci_status,
+    ci_workflows,
     commentable_lines,
     fix_rounds,
     is_open_agent_pr,
@@ -33,6 +34,37 @@ def test_comment_on_plain_issue_is_other():
 def test_workflow_run_without_pr_has_no_number():
     payload = {"sender": ALICE, "workflow_run": {"pull_requests": []}}
     assert parse_event("workflow_run", payload).number is None
+
+
+# ci_workflows
+
+
+@pytest.mark.parametrize(
+    "workflow, expected",
+    [
+        ("on: {workflow_run: {workflows: [ci, lint]}}", ("ci", "lint")),
+        ("on: {workflow_run: {workflows: ci}}", ("ci",)),
+        ("'on': {workflow_run: {workflows: [ci]}}", ("ci",)),
+        ("on: {issues: {types: [labeled]}}", ()),
+        ("on: [issues, pull_request]", ()),
+    ],
+)
+def test_ci_is_what_the_workflow_waits_for(tmp_path, monkeypatch, workflow, expected):
+    path = tmp_path / ".github" / "workflows" / "any-name.yml"
+    path.parent.mkdir(parents=True)
+    path.write_text(workflow)
+    monkeypatch.setenv(
+        "GITHUB_WORKFLOW_REF",
+        "octo/repo/.github/workflows/any-name.yml@refs/heads/main",
+    )
+    assert ci_workflows(tmp_path) == expected
+
+
+def test_workflow_not_on_the_default_branch_yet_has_no_ci(tmp_path, monkeypatch):
+    monkeypatch.setenv(
+        "GITHUB_WORKFLOW_REF", "octo/repo/.github/workflows/new.yml@refs/pull/1/merge"
+    )
+    assert ci_workflows(tmp_path) == ()
 
 
 # ci_status

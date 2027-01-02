@@ -21,7 +21,6 @@ def test_empty_file_gives_defaults(tmp_path):
 def test_defaults():
     config = Config()
     assert config.round_cap == 3
-    assert config.ci_workflows == ()
     assert config.labels.ready == "agent:ready"
     assert set(config.roles) == {"implement", "review", "fix"}
 
@@ -31,8 +30,6 @@ def test_overrides_merge_with_defaults(tmp_path):
         tmp_path,
         """
 round_cap: 5
-ci:
-  workflows: [ci, lint]
 labels:
   ready: go
 roles:
@@ -44,7 +41,6 @@ project: Roadmap
     )
     config = load_config(tmp_path)
     assert config.round_cap == 5
-    assert config.ci_workflows == ("ci", "lint")
     assert config.labels.ready == "go"
     assert config.labels.needs_human == "agent:needs-human"
     assert config.roles["review"] == Role(
@@ -64,8 +60,6 @@ project: Roadmap
         {"rounds": 3},
         {"labels": {"ready": ""}},
         {"labels": {"done": "x"}},
-        {"ci": {"workflows": "ci"}},
-        {"ci": {"workflows": [""]}},
         {"roles": {"planner": {}}},
         {"roles": {"review": {"harness": "nope"}}},
         {"roles": {"review": {"timeout_minutes": 0}}},
